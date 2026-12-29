@@ -1,0 +1,7 @@
+node_modules
+dist
+*.log
+.env*
+# páginas de bancada usadas só em desenvolvimento
+_*.html
+public/_tmp

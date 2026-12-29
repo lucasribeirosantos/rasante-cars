@@ -1,0 +1,32 @@
+# Rasante
+
+Concessionária fictícia em 3D para portfólio. Three.js, GSAP, Lenis e Vite.
+
+```
+npm install
+npm run dev      # http://localhost:5199
+npm run build    # gera dist/
+```
+
+- `src/dados.js`: carros, preços, cores e o cenário de cada um na hero
+- `src/carro.js`: carrega o modelo, separa rodas e portas e calcula a física
+- `src/mundo.js`: hero, túnel, estrada, prédio e showroom
+- `src/main.js`: troca de carros, roteiro de câmera do scroll, ficha e test drive
+- `src/luz.js`: reflexo calculado por pixel em cada cenário e luz dos faróis no chão
+- `src/som.js` e `public/sons/motor.js`: giro, marchas e estouros; as gravações de `public/sons` tocam em laços por faixa de giro (`src/bancos.js`)
+- `src/fumaca.js`: vapor do escape e chama dos estouros
+- `src/cabine.js`: interiores (`public/cabines`), luz das janelas, relógios e telas
+
+Atalhos: setas e 1 a 6 trocam o carro na hero; WASD ou setas dirigem; C alterna a câmera do motorista na pista; dentro do carro, arraste para olhar e segure W para acelerar; Esc sai.
+
+Textos usam Geist; títulos usam Archivo larga (ambas OFL).
+
+Os modelos em `public/models` têm duas versões: a completa e a `_lod`, usada à distância e no espelho do piso. A sombra de contato de cada carro já vem pronta em `public/sombras`.
+
+As logos em `public/logos` são marcas registradas das montadoras, usadas só para identificar cada carro.
+
+Interiores: M4 e Raptor usam o do próprio modelo. O 911 e o 930 usam o de outro 911 da mesma família, o Corvette e o Gallardo o de outro modelo do mesmo carro. A licença é a declarada pelo autor em cada página.
+
+Sons: nem todo carro tem gravação livre. O 930 usa um 911 Turbo 991, a M4 CSL usa um M3 G80 (mesmo motor S58) e a F-150 Raptor usa um Ford Taurus SHO.
+
+Os créditos obrigatórios dos modelos (CC BY e CC BY-SA) e dos sons (CC BY 3.0) ficam no rodapé do site. Mantenha-os ao publicar.
