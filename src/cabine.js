@@ -11,53 +11,80 @@ const { clamp, lerp } = THREE.MathUtils;
 export const cabU = {
   cbM: { value: new THREE.Matrix4() }, cbF: { value: new THREE.Color('#ffd9b0') }, cbL: { value: new THREE.Color('#c9b8a8') }, // luz que entra pela frente e pelos lados
   cbA: { value: new THREE.Color('#1b1c22') }, cbT: { value: new THREE.Vector4(0, 1.2, 0, 0) }, cbP: { value: new THREE.Color('#ff7a2a') }, cbV: { value: new THREE.Vector3() }, cbQ: { value: new THREE.Color('#000') },
+  cbD: { value: null }, cbB: { value: new THREE.Vector3() }, cbK: { value: new THREE.Vector3(1, 1, 1) }, cbW: { value: 0 }, // distância até a peça mais próxima, para a sombra de contato
 };
 const glsl = /* glsl */`
-uniform mat4 cbM; uniform vec3 cbF, cbL, cbA, cbP, cbV, cbQ; uniform vec4 cbT; varying vec3 vLuz, vPl;
+uniform mat4 cbM; uniform vec3 cbF, cbL, cbA, cbP, cbV, cbQ, cbB, cbK; uniform vec4 cbT; uniform mediump sampler3D cbD; uniform float cbW; uniform mat3 normalMatrix; varying vec3 vLuz, vPl, vPo, vNo; float cbC=1.;
+// quanto as peças vizinhas fecham este ponto, em três alcances (2, 5 e 10 cm)
+float cbPerto(vec3 n){ vec3 q=(vPl-cbB)*cbK; if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.)))) return 1.; vec3 h=vec3(.024,.05,.1);
+  vec3 d=.12*vec3(texture(cbD,q+n*h.x*cbK).r,texture(cbD,q+n*h.y*cbK).r,texture(cbD,q+n*h.z*cbK).r); vec3 o=clamp(1.-(d+.004)/h,0.,1.); return 1.-clamp(dot(o,vec3(.42,.4,.34)),0.,.92); }
 vec3 cbDir(vec3 v){ return normalize(mat3(cbM)*transformDirectionByInverseViewMatrix(v,viewMatrix)); }
 vec3 cbPonto(vec3 n, vec3 L, float r){ float d2=dot(L,L); return vec3(max(dot(n,L*inversesqrt(d2)),0.)*.85+.15)/(d2/(r*r)+.35); }
 vec3 getIBLIrradiance( const in vec3 normal ){ vec3 n=cbDir(normal);
-  vec3 c=cbF*vLuz.y*1.9 + cbL*vLuz.z*1.35 + cbA*(.35+.65*vLuz.x)*(.75+.25*n.y);
-  c+=vec3(1.,.93,.82)*cbT.w*cbPonto(n,cbT.xyz-vPl,.55)*vLuz.x;
+  float a=vLuz.x*cbC; vec3 c=cbF*vLuz.y*2.15*mix(1.,cbC,.6) + cbL*vLuz.z*1.35*mix(1.,cbC,.75) + cbA*(.34+1.05*a)*(.8+.2*n.y)+(cbF+cbL)*.075*a*(1.2-n.y*.5);
+  c+=vec3(1.,.93,.82)*cbT.w*cbPonto(n,cbT.xyz-vPl,.55)*a;
   c+=cbP*(cbPonto(n,vec3(cbV.x,cbV.y-.42,cbV.z+.12)-vPl,.13)+cbPonto(n,vec3(-cbV.x,cbV.y-.42,cbV.z+.12)-vPl,.13))*vLuz.x*vLuz.x;
   c+=cbQ*cbPonto(n,vec3(cbV.x,cbV.y+.06,cbV.z+.16)-vPl,.07)*vLuz.x;
   return PI*c; }
+// o que os retrovisores mostram atrás do carro: salão ao entardecer ou a pista
+vec3 cbAtras(vec3 r){ float y=r.y, x=r.x/max(.2,abs(r.z)); vec3 ceu=mix(vec3(.95,.42,.2),vec3(.26,.14,.34),smoothstep(-.01,.16,y)); ceu=mix(ceu,vec3(.05,.07,.2),smoothstep(.12,.45,y));
+  vec3 loja=mix(ceu*(1.-.85*(1.-smoothstep(.012,.02,abs(fract(x*2.2)-.5)))),vec3(.02,.02,.024),smoothstep(.13,.15,y)); loja+=vec3(1.,.95,.88)*.9*smoothstep(.15,.17,y)*(1.-smoothstep(.02,.045,abs(fract(y*9.)-.5)))*step(abs(x),1.1);
+  vec3 chaoL=vec3(.30,.27,.27)*(.55+.6*smoothstep(-.5,0.,y)), chaoR=mix(vec3(.05,.05,.06),vec3(.5,.5,.5),(1.-smoothstep(.0,.02,abs(abs(x)-.32*(-y)*6.)-.01))*step(y,-.02));
+  float h=smoothstep(-.012,.006,y); return mix(mix(chaoL,loja,h),mix(chaoR,ceu,h),cbW); }
 vec3 getIBLRadiance( const in vec3 viewDir, const in vec3 normal, const in float roughness ){
+#ifdef CB_ESPELHO
+  return cbAtras(cbDir(reflect(-viewDir,normal)))*.8;
+#endif
   vec3 r=cbDir(normalize(mix(reflect(-viewDir,normal),normal,pow4(roughness)))); float b=roughness*.7+.03;
   float pb=smoothstep(-.06-b,.1+b,r.y)*(1.-smoothstep(.5-b*.5,.62+b,r.y))*smoothstep(.12-b,.35+b,r.z), la=smoothstep(-.02-b,.12+b,r.y)*(1.-smoothstep(.48-b*.5,.6+b,r.y))*smoothstep(.45-b,.7+b,abs(r.x));
-  vec3 c=cbF*pb*2.6+cbL*la*1.9*(1.-pb)+cbA*.6; c+=vec3(1.,.93,.82)*cbT.w*smoothstep(.9-b*.8,.99,dot(r,normalize(cbT.xyz-vPl)))*3.;
-  c+=cbP*.07*smoothstep(-.2,-.8,r.y); return c*(.2+.8*smoothstep(.05,.75,vLuz.x)); }
-float cbR(vec3 p){ p=fract(p*vec3(.1031,.103,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
-float cbN(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(cbR(i),cbR(i+vec3(1,0,0)),f.x),mix(cbR(i+vec3(0,1,0)),cbR(i+vec3(1,1,0)),f.x),f.y),mix(mix(cbR(i+vec3(0,0,1)),cbR(i+vec3(1,0,1)),f.x),mix(cbR(i+vec3(0,1,1)),cbR(i+vec3(1,1,1)),f.x),f.y),f.z); }
+  // o metal só espelha a janela que o ponto enxerga; no resto reflete a própria cabine, escura embaixo e mais clara no meio
+  pb*=smoothstep(.01,.13,vLuz.y+vLuz.x*.05); la*=smoothstep(.01,.13,vLuz.z+vLuz.x*.05);
+  vec3 c=cbF*pb*2.1+cbL*la*1.5*(1.-pb)+cbA*mix(.18,.75,smoothstep(-.7,.25,r.y))+(cbF+cbL)*.035; c+=vec3(1.,.93,.82)*cbT.w*smoothstep(.9-b*.8,.99,dot(r,normalize(cbT.xyz-vPl)))*2.;
+  c+=cbP*.07*smoothstep(-.2,-.8,r.y); float a=clamp(vLuz.x*1.25,0.,1.)*cbC; return c*(.06+.94*mix(a*a,a,roughness)); }
 `;
-// grão da superfície por tipo: [células por metro, altura]; carbono usa trama própria
-const GRAO = { couroA: [850, .3], couroB: [850, .3], plast: [900, .28], alcan: [1500, .5], tapete: [700, 1.1], teto: [1100, .4], borr: [900, .3] };
+/* grão das superfícies: relevo gerado uma vez em textura que se repete, com mipmaps (não cintila de longe).
+   rg = inclinação, b = altura. Couro em células irregulares, plástico mais fino, tecido em fibras. */
+const graos = {}, GRAO = { couroA: ['couro', 17, .55], couroB: ['couro', 21, .4], plast: ['couro', 34, .3], borr: ['couro', 38, .25], alcan: ['fibra', 16, .6], tapete: ['fibra', 9, 1.2], teto: ['fibra', 13, .5] };
+function graoTex(tipo) {
+  if (graos[tipo]) return graos[tipo]; const N = 512, h = new Float32Array(N * N); let sem = 7; const r = () => ((sem = (sem * 16807) % 2147483647) / 2147483647);
+  if (tipo === 'couro') { const G = 40, p = Array.from({ length: G * G }, () => [.5 + (r() - .5) * .85, .5 + (r() - .5) * .85, r()]); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N * G, v = y / N * G, i = u | 0, j = v | 0; let a = 9, b = 9, k = 0; for (let m = -1; m < 2; m++) for (let n = -1; n < 2; n++) { const q = p[((j + m + G) % G) * G + (i + n + G) % G], d = Math.hypot(i + n + q[0] - u, j + m + q[1] - v); if (d < a) { b = a; a = d; k = q[2]; } else if (d < b) b = d; } const e = Math.min(1, (b - a) * 2.6); h[y * N + x] = (e * (2 - e)) * (.8 + .2 * k); } }
+  else { for (let i = 0; i < 26000; i++) { let x = r() * N, y = r() * N, a = r() * 6.283; const f = .35 + r() * .65; for (let k = 0; k < 9; k++) { const q = ((y | 0) % N + N) % N * N + ((x | 0) % N + N) % N; h[q] = Math.max(h[q], f * Math.sin((k + .5) / 9 * Math.PI)); x += Math.cos(a); y += Math.sin(a); a += (r() - .5) * .5; } } }
+  const d = new Uint8Array(N * N * 4); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const g = (a, b) => h[((y + b + N) % N) * N + (x + a + N) % N], i = (y * N + x) * 4; d[i] = 127.5 + clamp((g(1, 0) - g(-1, 0)) * 1.6, -1, 1) * 127.5; d[i + 1] = 127.5 + clamp((g(0, 1) - g(0, -1)) * 1.6, -1, 1) * 127.5; d[i + 2] = h[y * N + x] * 255; d[i + 3] = 255; }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return (graos[tipo] = t);
+}
 export function forrar(mat, tipo) {
   const g = !mat.normalMap && GRAO[tipo]; // quem já traz relevo próprio dispensa o grão
-  mat.onBeforeCompile = (s) => { Object.assign(s.uniforms, cabU);
-    s.vertexShader = 'attribute vec3 _luz; varying vec3 vLuz, vPl; uniform mat4 cbM;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLuz=_luz; vPl=(cbM*modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', glsl)
-      .replace('#include <color_fragment>', '#include <color_fragment>' + (tipo === 'carbono' && !mat.map ? '\n{ vec3 q=vPl*330.; vec2 t=abs(cbDir(normalize(vNormal)).y)>.6?q.xz:q.xy; float k=step(1.,mod(floor(t.x)+floor(t.y*.5),2.)), f=1.-smoothstep(.25,.9,max(fwidth(t.x),fwidth(t.y))); vec2 z=fract(t)-.5; diffuseColor.rgb*=mix(1.,mix(.35,2.6,k)*(1.-.6*abs(k>.5?z.x:z.y)),f); }' : tipo === 'alcan' || tipo === 'tapete' ? '\n{ float f=1.-smoothstep(.3,1.1,length(fwidth(vPl*600.))); diffuseColor.rgb*=1.+.5*f*(cbN(vPl*600.)-.5)+.25*(cbN(vPl*38.)-.5); }' : ''))
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (g ? `\n{ vec3 q=vPl*${g[0].toFixed(1)}; float f=1.-smoothstep(.25,.95,length(fwidth(q))); if(f>.01){ float a=cbN(q); vec3 h=vec3(cbN(q+vec3(.35,0,0)),cbN(q+vec3(0,.35,0)),cbN(q+vec3(0,0,.35)))-a; h=(viewMatrix*vec4(transpose(mat3(cbM))*h,0.)).xyz; normal=normalize(normal-h*${g[1].toFixed(2)}*f); } }` : ''))
-      .replace('#include <aomap_fragment>', 'float cbO=clamp((vLuz.y+vLuz.z)*1.6,0.,1.); reflectedLight.directDiffuse*=cbO*.6; reflectedLight.directSpecular*=cbO*cbO*.5;' + (tipo === 'alcan' ? ' reflectedLight.indirectDiffuse*=1.+1.6*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);' : '')); };
-  mat.customProgramCacheKey = () => 'cab' + tipo + (g ? 'g' : '') + (mat.map ? 'm' : ''); return mat;
+  mat.onBeforeCompile = (s) => { Object.assign(s.uniforms, cabU); if (g) s.uniforms.cbG = { value: graoTex(g[0]) };
+    s.vertexShader = 'attribute vec3 _luz; varying vec3 vLuz, vPl, vPo, vNo; uniform mat4 cbM;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLuz=_luz; vPo=position; vNo=normal; vPl=(cbM*modelMatrix*vec4(position,1.)).xyz;');
+    if (tipo === 'espelho') s.fragmentShader = '#define CB_ESPELHO\n' + s.fragmentShader;
+    s.fragmentShader = (g ? 'uniform sampler2D cbG; vec3 cbZ=vec3(0.); float cbH=1.;\n' : '') + s.fragmentShader.replace('#include <envmap_physical_pars_fragment>', glsl)
+      .replace('#include <color_fragment>', '#include <color_fragment>' + (mat.userData.neutro ? '\ndiffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.5,.2))),diffuseColor.rgb,.22);' : '') + (g ? `\n{ vec3 q=vPo*${g[1].toFixed(1)}, w=pow(abs(normalize(vNo)),vec3(6.)); w/=w.x+w.y+w.z; vec3 a=texture2D(cbG,q.zy).xyz, b=texture2D(cbG,q.xz).xyz, c=texture2D(cbG,q.xy).xyz; cbH=a.z*w.x+b.z*w.y+c.z*w.z; a=a*2.-1.; b=b*2.-1.; c=c*2.-1.; cbZ=vec3(0.,a.y,a.x)*w.x+vec3(b.x,0.,b.y)*w.y+vec3(c.x,c.y,0.)*w.z; diffuseColor.rgb*=${g[0] === 'fibra' ? '.62+.75*cbH' : '.8+.24*cbH'}; }`
+        : tipo === 'carbono' && !mat.map ? '\n{ vec3 q=vPo*330.; vec2 t=abs(normalize(vNo).y)>.6?q.xz:q.xy; float k=step(1.,mod(floor(t.x)+floor(t.y*.5),2.)), f=1.-smoothstep(.25,.9,max(fwidth(t.x),fwidth(t.y))); vec2 z=fract(t)-.5; diffuseColor.rgb*=mix(1.,mix(.35,2.6,k)*(1.-.6*abs(k>.5?z.x:z.y)),f); }' : ''))
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ncbC=cbPerto(cbDir(normal));' + (g ? `\nnormal=normalize(normal-normalize(normalMatrix*vec3(1.,0.,0.)+1e-6)*cbZ.x*${g[2].toFixed(2)}-normalize(normalMatrix*vec3(0.,1.,0.)+1e-6)*cbZ.y*${g[2].toFixed(2)}-normalize(normalMatrix*vec3(0.,0.,1.)+1e-6)*cbZ.z*${g[2].toFixed(2)});` : ''))
+      .replace('#include <aomap_fragment>', 'float cbO=clamp((vLuz.y+vLuz.z)*1.6,0.,1.)*cbC; reflectedLight.directDiffuse*=cbO*.6; reflectedLight.directSpecular*=cbO*cbO*' + (/cromo|metal/.test(tipo) ? '.08' : '.3') + ';' + (tipo === 'alcan' ? ' reflectedLight.indirectDiffuse*=1.+1.6*pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);' : '')); };
+  mat.customProgramCacheKey = () => 'cab2' + tipo + (g ? 'g' : '') + (mat.map ? 'm' : '') + (mat.userData.neutro ? 'n' : ''); return mat;
 }
+// campo de distâncias por cabine: [canto, tamanho em células, fatias por linha]; células de 1,65 cm
+const CAMPO = {"p208":[[-0.9609,0.232,-1.32],[117,75,148],10],"gallardo":[[-1.0144,0.104,-1.32],[123,64,180],10],"m4":[[-0.9525,0.1237,-1.32],[116,75,219],12],"p930":[[-0.6898,0.1933,-1.32],[95,64,203],12],"corvette":[[-0.9995,0.1082,-1.32],[121,68,185],11],"c4s":[[-0.8101,0.1407,-1.32],[100,67,215],13],"raptor":[[-1.0581,0.4437,-1.32],[129,111,241],15]};
+async function campo(id) { const [min, [x, y, z], col] = CAMPO[id], i = new Image(); i.src = `/cabines/${id}.webp`; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); const p = g.getImageData(0, 0, c.width, c.height).data, d = new Uint8Array(x * y * z);
+  for (let k = 0, o = 0; k < z; k++) for (let j = 0; j < y; j++) { let e = ((((k / col) | 0) * y + j) * c.width + (k % col) * x) * 4; for (let n = 0; n < x; n++, e += 4) d[o++] = p[e]; }
+  const t = new THREE.Data3DTexture(d, x, y, z); t.format = THREE.RedFormat; t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return { t, min: V3(min), k: new THREE.Vector3(1 / (x * .0165), 1 / (y * .0165), 1 / (z * .0165)) }; }
 const BASE = { brilho: ['#07080a', 0, .1] };
 /* olho do motorista, cores do acabamento, relógios e telas (posições medidas em cada modelo, em metros) */
 export const CABINES = {
-  gallardo: { olho: [.357, .945, -.14], desce: .24, volta: 2.2, luz: '#ff9a2a', logo: ['lamborghini', .034],
+  gallardo: { olho: [.357, .945, -.14], desce: .24, volta: 2.2, luz: '#ff9a2a', logo: ['lamborghini', .034, -.038],
     rel: [[[.445, .742, .634], .089, .089, [0, .26, -.965], 'gVel'], [[.279, .742, .634], .092, .092, [0, .26, -.965], 'gGiro'], [[.36, .7345, .643], .047, .064, [0, .34, -.94], 'gLcd'], [[.506, .706, .589], .041, .041, [0, .26, -.965], 'gTemp'], [[.2146, .706, .589], .041, .041, [0, .2, -.98], 'gTanque'], [[.08, .7585, .864], .049, .049, [0, .3, -.954], 'gOleoP'], [[0, .7585, .864], .049, .049, [0, .3, -.954], 'gOleoT'], [[-.08, .7585, .864], .049, .049, [0, .3, -.954], 'gVolt']], tela: [[.0205, .639, .6065], .138, .074, [0, .49, -.87]] },
   m4: { olho: [.388, 1.13, -.29], desce: .24, volta: 2.6, luz: '#3d7bff',
     rel: [[[.392, .905, .6085], .345, .132, [0, .332, -.943], 'm4']], tela: [[.003, .882, .555], .334, .108, [0, .386, -.923]] },
-  p930: { olho: [.31, 1.06, -.2], desce: .24, volta: 1.7, luz: '#ffb060', vidro: [[.827, .876, .44], .118, .088, [-.5, 0, -.866]],
+  p930: { olho: [.31, 1.06, -.2], desce: .24, volta: 1.7, luz: '#ffb060', neutro: 'couroA', vidro: [[.827, .876, .44], .118, .088, [-.5, 0, -.866]],
     rel: [[[.4993, .8215, .4825], .08, .08, [0, .03, -1], 'vdoOleo'], [[.4073, .8215, .4815], .098, .098, [0, .03, -1], 'vdoTemp'], [[.2964, .8225, .4835], .116, .116, [0, .03, -1], 'vdoGiro'], [[.1867, .8215, .4835], .1, .1, [0, .03, -1], 'vdoVel'], [[.0985, .8215, .4825], .082, .082, [0, .03, -1], 'vdoHora']] },
   corvette: { olho: [.342, .95, -.5], desce: .24, volta: 2.5, luz: '#2f7dff', logo: ['chevrolet', .036],
     rel: [[[.34, .803, .277], .235, .125, [0, .18, -.98], 'corvette']], tela: [[-.0571, .7015, .147], .225, .125, [.13, .18, -.975]] },
   c4s: { olho: [.337, 1.03, -.26], desce: .24, volta: 2.4, luz: '#ff9a4a',
     rel: [[[.3334, .829, .4955], .106, .106, [0, .29, -.957], 'c4sGiro'], [[.421, .808, .4955], .082, .082, [0, .29, -.957], 'c4sVel'], [[.2418, .8055, .4965], .084, .084, [0, .29, -.957], 'c4sInfo'], [[.4853, .7885, .476], .07, .07, [-.08, .29, -.95], 'c4sTemp'], [[.1808, .7885, .476], .07, .07, [.08, .29, -.95], 'c4sTanque'], [[-.0015, .8655, .6525], .044, .044, [0, .24, -.97], 'chrono']], tela: [[0, .7215, .4175], .184, .096, [0, .29, -.957]] },
   p208: { olho: [.386, 1.17, -.22], desce: .22, volta: 2.6, luz: '#5fa8ff',
-    rel: [[[.386, .966, .533], .232, .088, [0, .127, -.992], 'peugeot']] },
-  raptor: { olho: [.462, 1.68, .38], desce: .23, volta: 3, luz: '#ff5a1f',
+    rel: [[[.386, .991, .6045], .272, .112, [0, .1, -1], 'peugeot']], tela: [[.0004, .9945, .4954], .29, .136, [.1, .17, -1]] },
+  raptor: { olho: [.462, 1.68, .38], desce: .23, volta: 3, luz: '#ff5a1f', espelho: 'metal',
     rel: [[[.5767, 1.396, 1.237], .096, .096, [0, .26, -.965], 'rGiro'], [[.3357, 1.396, 1.237], .096, .096, [0, .26, -.965], 'rVel'], [[.456, 1.409, 1.2535], .15, .085, [0, .35, -.94], 'rCentro']], tela: [[.001, 1.4095, 1.088], .186, .102, [0, .27, -.963]] },
 };
 
@@ -118,24 +145,31 @@ const prontas = {};
 /* baixa a cabine uma vez por carro; volta o grupo já com materiais */
 export function carregarCabine(id, cfg, tinta) { return (prontas[id] ||= montar(id, cfg, tinta).catch((e) => { delete prontas[id]; throw e; })); }
 async function montar(id, cfg, tinta) {
-  const C = CABINES[id], gltf = await loader.loadAsync(`/cabines/${id}.glb`), raiz = new THREE.Group(); raiz.add(gltf.scene); const mats = {};
-  const material = (n, m) => (mats[m?.uuid || n] ||= (() => { if (n === 'tinta') return tinta; if (!m) { const [c, me, ro] = BASE[n]; m = new THREE.MeshStandardMaterial({ color: c, metalness: me, roughness: ro }); } m.side = THREE.DoubleSide; for (const x of [m.map, m.normalMap, m.roughnessMap]) if (x) x.anisotropy = 8; if (m.transparent) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; } return forrar(m, n); })());
-  let volante = null; gltf.scene.traverse((o) => { if (o.name === 'volante') volante = o; if (!o.isMesh) return; const n = o.material.name, g = o.geometry; if (n === 'tinta') g.setAttribute('ao', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); o.material = material(n, o.material); o.frustumCulled = false; if (o.material.transparent) o.renderOrder = 2; });
+  const C = CABINES[id], [gltf, perto] = await Promise.all([loader.loadAsync(`/cabines/${id}.glb`), campo(id)]), raiz = new THREE.Group(); raiz.add(gltf.scene); const mats = {};
+  const material = (n, m) => (mats[m?.uuid || n] ||= (() => { if (n === 'tinta') return tinta; if (!m) { const [c, me, ro] = BASE[n]; m = new THREE.MeshStandardMaterial({ color: c, metalness: me, roughness: ro }); } m.side = THREE.DoubleSide; if (n === 'espelho') { m.metalness = 1; m.roughness = .04; m.color.set('#dfe4ea'); m.map = m.normalMap = m.roughnessMap = m.metalnessMap = null; } if (n === 'cromo' || n === 'metal') { m.metalness = 1; m.roughness = Math.max(m.roughness, n === 'cromo' ? .2 : .36); const l = Math.max(m.color.r, m.color.g, m.color.b), k = n === 'cromo' ? .58 : .42; if (l > k) m.color.multiplyScalar(k / l); } for (const x of [m.map, m.normalMap, m.roughnessMap]) if (x) x.anisotropy = 8; if (m.transparent) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; } if (C.neutro === n) m.userData.neutro = 1; return forrar(m, n); })());
+  let volante = null; const sobras = []; gltf.scene.traverse((o) => { if (o.name === 'volante') volante = o; if (!o.isMesh) return; const n = o.material.name, g = o.geometry; if (n === 'tinta') g.setAttribute('ao', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); o.material = material(n, o.material); o.frustumCulled = false; if (o.material.transparent) o.renderOrder = 2; });
+  // na Raptor o vidro dos retrovisores vem junto com os metais: separa as placas pela posição
+  if (C.espelho) gltf.scene.traverse((o) => { if (!o.isMesh || o.material.name !== C.espelho || !o.geometry.index) return; const g = o.geometry, I = g.index.array, p = g.attributes.position, a = [], b = []; for (let i = 0; i < I.length; i += 3) { const x = Math.abs(p.getX(I[i])), y = p.getY(I[i]), z = p.getZ(I[i]); (z > .9 && z < 1.25 && ((x < .2 && y > 1.68) || (x > .92 && y > 1.25)) ? b : a).push(I[i], I[i + 1], I[i + 2]); } if (!b.length) return; const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(b); g.setIndex(a); const n = new THREE.Mesh(h.toNonIndexed(), material('espelho', new THREE.MeshStandardMaterial({ name: 'espelho' }))); n.frustumCulled = false; sobras.push([o.parent, n]); });
+  for (const [pai, n] of sobras) pai.add(n);
   const luz1 = (g, l = [.85, .12, .16]) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(l, i * 3); g.setAttribute('_luz', new THREE.BufferAttribute(a, 3)); return g; };
   // o que está fora do alcance dos olhos fecha em preto, para nenhum vão mostrar o piso da loja
   const e = C.olho, vz = volante.position.z, by = e[1] - .52, cuba = new THREE.Mesh(new THREE.BoxGeometry(1.72, by - .02, vz + 2.4), new THREE.MeshBasicMaterial({ color: '#020203', side: THREE.BackSide })); cuba.position.set(0, (by + .02) / 2, (vz + 1.1 - 1.3) / 2); raiz.add(cuba);
   const giro = new THREE.Group(); while (volante.children.length) giro.add(volante.children[0]); volante.add(giro);
   if (C.logo) { const t = (texLogos[C.logo[0]] ||= Object.assign(new THREE.TextureLoader().load(`/logos/${C.logo[0]}.png`, (t) => { const k = t.image.width / t.image.height; logo.scale.set(k > 1 ? 1 : k, k > 1 ? 1 / k : 1, 1); }), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })); const logo = new THREE.Mesh(luz1(new THREE.PlaneGeometry(C.logo[1] * 1.5, C.logo[1] * 1.5)), forrar(new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: .35, metalness: .2, depthWrite: false }), 'logo')); // encosta no cubo do volante
-    const r = new THREE.Raycaster(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)); raiz.updateMatrixWorld(true); r.ray.applyMatrix4(volante.matrixWorld); const h = r.intersectObject(giro, true)[0]; logo.position.z = h ? volante.worldToLocal(h.point.clone()).z + .003 : .03; logo.renderOrder = 3; giro.add(logo); }
+    const ly = C.logo[2] || 0, r = new THREE.Raycaster(new THREE.Vector3(0, ly, 1), new THREE.Vector3(0, 0, -1)); raiz.updateMatrixWorld(true); r.ray.applyMatrix4(volante.matrixWorld); const h = r.intersectObject(giro, true)[0]; logo.position.y = ly; logo.position.z = h ? volante.worldToLocal(h.point.clone()).z + .003 : .03; logo.renderOrder = 3; giro.add(logo); }
   // o modelo do 930 vem sem o vidro dos retrovisores de fora
   if (C.vidro) for (const s of [1, -1]) { const [p, w, h, n] = C.vidro, r = .018, f = new THREE.Shape(); f.moveTo(-w / 2 + r, -h / 2); f.lineTo(w / 2 - r, -h / 2); f.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r); f.lineTo(w / 2, h / 2 - r); f.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2); f.lineTo(-w / 2 + r, h / 2); f.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r); f.lineTo(-w / 2, -h / 2 + r); f.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
     const o = new THREE.Mesh(luz1(new THREE.ShapeGeometry(f)), Object.values(mats).find((m) => m.name === 'espelho')); o.position.set(p[0] * s, p[1], p[2]); o.lookAt(p[0] * s + n[0] * s, p[1] + n[1], p[2] + n[2]); raiz.add(o); }
+  // regula cada retrovisor para o olho do motorista: a média das normais passa a refletir a traseira do carro, mantendo a curvatura
+  raiz.updateMatrixWorld(true); raiz.traverse((o) => { if (!o.isMesh || o.material.name !== 'espelho') return; const p = o.geometry.attributes.position, n = o.geometry.attributes.normal, w = new THREE.Vector3(), q = new THREE.Vector3(), N = new Float32Array(p.count * 3), l = [[], [], []], G = new THREE.Matrix3().getNormalMatrix(o.matrixWorld), I = G.clone().invert(); for (let i = 0; i < p.count; i++) { const x = w.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).x; l[x < -.4 ? 0 : x > .4 ? 2 : 1].push(i); }
+    l.forEach((is, k) => { if (!is.length) return; const m = new THREE.Vector3(), Q = is.map((i) => w.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).toArray()), F = k === 1 ? Q.filter((a) => a[2] > C.olho[2] + .3 && a[1] > C.olho[1] - .1) : Q, P = F.length ? F : Q, meio = (j) => P.map((a) => a[j]).sort((a, b) => a - b)[P.length >> 1], v = V3(C.olho).sub(w.set(meio(0), meio(1), meio(2))).normalize().add(q.set((k - 1) * .12, k === 1 ? .08 : .01, -1).normalize()).normalize(), le = (i) => { q.fromBufferAttribute(n, i).applyMatrix3(G).normalize(); return q.dot(v) < 0 ? q.negate() : q; };
+      for (const i of is) m.add(le(i)); m.normalize(); for (const i of is) { le(i); if (q.dot(m) < .9) q.copy(m); q.sub(m).multiplyScalar(.2).add(v).normalize().applyMatrix3(I).normalize().toArray(N, i * 3); } }); o.geometry.setAttribute('normal', new THREE.BufferAttribute(N, 3)); });
   // mostradores e tela
   const placa = (pos, w, h, n, px) => { const c = document.createElement('canvas'); c.width = px; c.height = Math.round(px * h / w); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); m.position.copy(V3(pos)); const z = V3(n).normalize(), x = new THREE.Vector3(0, 1, 0).cross(z).normalize(); m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z)); raiz.add(m); return { m, t, c, g: c.getContext('2d') }; };
   const rel = C.rel.map(([p, w, h, n, tipo]) => { const M = MOSTRA[tipo], k = placa(p, w, h, n, M.px); if (w === h) { k.m.geometry.dispose(); k.m.geometry = new THREE.CircleGeometry(w / 2, 48); } const f = document.createElement('canvas'); f.width = k.c.width; f.height = k.c.height; M.fundo(f.getContext('2d'), f.width, f.height); return { ...k, f, M, lento: /Hora|chrono|Temp|Tanque|Oleo|Volt/.test(tipo) }; });
   const tela = C.tela ? placa(...C.tela, 640) : null; if (tela) { tela.m.userData.tela = true; }
   raiz.traverse((o) => { o.userData.cabine = true; });
-  return { id, cfg, C, raiz, volante: giro, rel, tela, estado: { nome: `${cfg.marca} ${cfg.nome}`, cor: C.luz, cvMax: cfg.cv, nmMax: cfg.nm, pagina: 0, temp: .45, oleo: 0, vivo: 0, gx: 0, gz: 0, dist: 0, rpm: 0, kmh: 0, seta: 0, dica: 'Toque na tela para ver a rota' } };
+  return { id, cfg, C, raiz, perto, volante: giro, rel, tela, estado: { nome: `${cfg.marca} ${cfg.nome}`, cor: C.luz, cvMax: cfg.cv, nmMax: cfg.nm, pagina: 0, temp: .45, oleo: 0, vivo: 0, gx: 0, gz: 0, dist: 0, rpm: 0, kmh: 0, seta: 0, dica: 'Toque na tela para ver a rota' } };
 }
 /* estado do painel: segue o motor; na partida os ponteiros varrem a escala, como num carro real */
 export function painel(cab, dt, e) {
@@ -151,5 +185,5 @@ export function painel(cab, dt, e) {
 }
 const inv = new THREE.Matrix4();
 export function luzCabine(cab, o) { // o: fora (cores da luz externa), teto 0..1, noite
-  cabU.cbM.value.copy(inv.copy(cab.raiz.matrixWorld).invert()); const v = cab.raiz.worldToLocal(cab.volante.getWorldPosition(new THREE.Vector3())); cabU.cbV.value.copy(v); cabU.cbT.value.set(0, cab.C.olho[1] + .16, cab.C.olho[2] + .25, o.teto); cabU.cbF.value.copy(o.frente); cabU.cbL.value.copy(o.lado); cabU.cbA.value.copy(o.amb); cabU.cbP.value.set(cab.C.luz).multiplyScalar(o.piso * cab.estado.vivo); cabU.cbQ.value.set(cab.C.luz).multiplyScalar(.5 * cab.estado.vivo);
+  cabU.cbM.value.copy(inv.copy(cab.raiz.matrixWorld).invert()); const v = cab.raiz.worldToLocal(cab.volante.getWorldPosition(new THREE.Vector3())); cabU.cbV.value.copy(v); cabU.cbD.value = cab.perto.t; cabU.cbW.value = o.rua ? 1 : 0; cabU.cbB.value.copy(cab.perto.min); cabU.cbK.value.copy(cab.perto.k); cabU.cbT.value.set(0, cab.C.olho[1] + .16, cab.C.olho[2] + .25, o.teto); cabU.cbF.value.copy(o.frente); cabU.cbL.value.copy(o.lado); cabU.cbA.value.copy(o.amb); cabU.cbP.value.set(cab.C.luz).multiplyScalar(o.piso * cab.estado.vivo); cabU.cbQ.value.set(cab.C.luz).multiplyScalar(.5 * cab.estado.vivo);
 }

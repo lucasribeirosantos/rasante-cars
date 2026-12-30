@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ESTOUROS } from './bancos.js';
 /* Vapor do escape com o motor ligado e chama curta nos estouros. As bocas de escape de cada carro estão em
    dados.js (`escape`). São poucas partículas numa malha só, um único desenho por quadro. */
 const N = 56, tex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, d = Math.random() * 30, r = 16 + Math.random() * 22, g = x.createRadialGradient(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 0, 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r); g.addColorStop(0, 'rgba(255,255,255,.13)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); } return new THREE.CanvasTexture(c); })();
@@ -19,7 +20,7 @@ export class Fumaca {
     if (bocas.length) { const w = carro.raiz, y = w.rotation.y; tr.set(-Math.sin(y), 0, -Math.cos(y)); // marcha lenta solta vapor visível; o giro empurra mais longe
       const fr = 9 + 15 * giro; this.resto += dt * fr * Math.max(.15, 1 - kmh / 90); while (this.resto > 1) { this.resto--; const [bx, by, bz] = bocas[(Math.random() * bocas.length) | 0], q = this.p[(this.i = (this.i + 1) % N)]; v.set(bx, by, bz); carro.chassi.localToWorld(v); const f = .45 + giro * 2.6, j = () => Math.random() - .5;
         Object.assign(q, { v: 0, dur: .75 + Math.random() * .6 - giro * .2, x: v.x, y: v.y, z: v.z, vx: tr.x * f + j() * .16 + (carro.vel || 0) * -tr.x * .25, vy: .04 + Math.random() * .1, vz: tr.z * f + j() * .16 + (carro.vel || 0) * -tr.z * .25, s: .035, cresce: .15 + giro * .16 + Math.random() * .1, a: .24 + giro * .1, r: Math.random() * 6, vr: j() * 1.2 }); }
-      for (const [forca, d] of motor.pops) this.fila.push([forca, d + .01]);
+      for (const [forca, d, i] of motor.pops) { if (i === -1) this.fila.length = 0; else if (i) for (const [t, k] of ESTOUROS.batidas[i - 1]) this.fila.push([forca * k, d + t]); else this.fila.push([forca, d + .01]); }
       for (let k = this.fila.length; k--;) { const e = this.fila[k]; e[1] -= dt; if (e[1] > 0) continue; this.fila.splice(k, 1); if (e[0] < .22) continue; for (const b of bocas) { const s = this.fogo.find((o) => !o.visible) || this.fogo[0]; v.set(b[0], b[1], b[2] - .09 * e[0]); carro.chassi.localToWorld(v); s.position.copy(v); s.scale.setScalar(.16 + .34 * e[0]); s.material.opacity = Math.min(1, .5 + e[0] * .6); s.material.rotation = Math.random() * 6; s.visible = true; } }
     } else this.fila.length = 0;
     for (const s of this.fogo) if (s.visible) { s.material.opacity -= dt * 11; s.scale.multiplyScalar(1 + dt * 3); if (s.material.opacity <= 0) s.visible = false; vivas++; }
