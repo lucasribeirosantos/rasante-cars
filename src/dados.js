@@ -41,5 +41,11 @@ export const CARROS = [
     cores: ['#d9520c', '#123f8c', '#0f1013', '#ecece7', '#a81217', '#5d6165'],
     giro: /roda_[FT][LR]_/, fixo: /pinca_[FT][LR]_/, tinta: /^Body$/, farol: /^Phare_(blanc|optique)$/, led: 1.3, lampadas: [[0.81, 1.117, 0.05], [0.785, 0.925, 0.05]], lanterna: /^Feux_(red_light|red_chrome|stop)$/, partes: {},
     cena: { parede: ['#e8cda6', '#bd8c5c'], piso: '#cda77b', tex: 'concreto', texF: 0.35, fita: 0, feixe: 0.45, luz: 0.95, refl: 0.4 } },
+  { id: 'p208', arquivo: 'p208', marca: 'Peugeot', nome: '208 GT Hybrid', letras: '208 GT', tipo: 'Hatch',
+    ano: 2026, km: 0, preco: 126990, cv: 130, zeroCem: 8.6, vmax: 205, nm: 200, peso: 1210, motor: '3 cilindros 1.0 turbo flex, híbrido leve', cambio: 'CVT, 7 marchas simuladas', cil: 3, motorNaFrente: true,
+    frase: 'Três garras acesas.', cor: '#6f747a', letra: ['#9fb4c8', '#1c2731'], escape: [[-.43, .31, -2.02]], comprimento: 4.055,
+    cores: ['#6f747a', '#f1f1ee', '#101114', '#1d4e9e', '#a3121b', '#c7cbd0'],
+    giro: /giro_[FT][LR]/, fixo: /fixo_[FT][LR]/, tinta: /^pintura$/, farol: /^(garra_led|modulo_farol)$/, led: 1.7, lanterna: /^lanterna$/, partes: {},
+    cena: { parede: ['#cfd6dc', '#8b98a5'], piso: '#aab4bd', tex: 'concreto', texF: 0.35, fita: 0, feixe: 0.45, luz: 0.9, refl: 0.4 } },
 ];
 export const brl = (v) => v == null ? 'Sob consulta' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });

@@ -9,6 +9,7 @@ export const MOTOR = {
   p930: { cil: 6, lenta: 860, red: 6800, marchas: [82, 142, 200, 262], sobe: 8200, troca: .3, tubo: .7, estalo: .8, tom: 0.88 },
   corvette: { cil: 8, lenta: 650, red: 6500, marchas: [80, 122, 172, 226, 282, 330], sobe: 9000, troca: .16, tubo: 0, estalo: .85, tom: 0.8 },
   c4s: { cil: 6, lenta: 720, red: 7400, marchas: [70, 115, 160, 206, 250, 292, 330], sobe: 11500, troca: .1, tubo: 0, estalo: .9, tom: 1.06 },
+  p208: { cil: 3, lenta: 880, red: 6200, marchas: [48, 80, 112, 142, 170, 196, 226], sobe: 7600, troca: .16, tubo: .55, estalo: 0 },
   raptor: { cil: 6, lenta: 890, red: 5900, marchas: [42, 66, 92, 116, 140, 176], sobe: 7000, troca: .22, tubo: 1, estalo: 0 },
 };
 // pedal ao longo do tempo no botão Acelerar: duas golpeadas e uma subida até o corte

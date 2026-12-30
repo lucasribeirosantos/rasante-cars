@@ -17,7 +17,7 @@ npm run build    # gera dist/
 - `src/fumaca.js`: vapor do escape e chama dos estouros
 - `src/cabine.js`: interiores (`public/cabines`), luz das janelas, relógios e telas
 
-Atalhos: setas e 1 a 6 trocam o carro na hero; WASD ou setas dirigem; C alterna a câmera do motorista na pista; dentro do carro, arraste para olhar e segure W para acelerar; Esc sai.
+Atalhos: setas e 1 a 7 trocam o carro na hero; WASD ou setas dirigem; C alterna a câmera do motorista na pista; dentro do carro, arraste para olhar e segure W para acelerar; Esc sai.
 
 Textos usam Geist; títulos usam Archivo larga (ambas OFL).
 
@@ -25,8 +25,10 @@ Os modelos em `public/models` têm duas versões: a completa e a `_lod`, usada �
 
 As logos em `public/logos` são marcas registradas das montadoras, usadas só para identificar cada carro.
 
-Interiores: M4 e Raptor usam o do próprio modelo. O 911 e o 930 usam o de outro 911 da mesma família, o Corvette e o Gallardo o de outro modelo do mesmo carro. A licença é a declarada pelo autor em cada página.
+Interiores: cada carro usa o interior de um modelo 3D do próprio carro, com as cores e texturas originais do autor; só os relógios e as telas são redesenhados para funcionar. A licença é a declarada pelo autor em cada página.
 
-Sons: nem todo carro tem gravação livre. O 930 usa um 911 Turbo 991, a M4 CSL usa um M3 G80 (mesmo motor S58) e a F-150 Raptor usa um Ford Taurus SHO.
+Peugeot 208: o modelo é o de 2021. A frente do 2026 (três garras de LED, grade, faróis e para-choque) foi refeita à mão; traseira, rodas e interior são os do modelo de 2021.
+
+Sons: nem todo carro tem gravação livre. O 930 usa um 911 Turbo 991, o 208 usa um Volkswagen up! GTI (também 1.0 turbo de 3 cilindros) e a marcha lenta de um Citroën C3, a M4 CSL usa um M3 G80 (mesmo motor S58) e a F-150 Raptor usa um Ford Taurus SHO.
 
 Os créditos obrigatórios dos modelos (CC BY e CC BY-SA) e dos sons (CC BY 3.0) ficam no rodapé do site. Mantenha-os ao publicar.

@@ -25,7 +25,7 @@ function polir(geo) {
   const [tampa, lado] = geo.groups, p = geo.attributes.position, n = geo.attributes.normal, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.array.slice(lado.start * 3, (lado.start + lado.count) * 3), 3));
   const c = toCreasedNormals(g, .55); n.array.set(c.attributes.normal.array, lado.start * 3); for (let i = tampa.start; i < tampa.start + tampa.count; i++) n.setXYZ(i, 0, 0, n.getZ(i) > 0 ? 1 : -1); return geo;
 }
-const LOGOS = ['lamborghini', 'bmw', 'porsche', 'chevrolet', 'ford'], logos = {};
+const LOGOS = ['lamborghini', 'bmw', 'porsche', 'chevrolet', 'ford', 'peugeot'], logos = {};
 const texLogo = (n) => (logos[n] ||= Object.assign(new THREE.TextureLoader().load(`/logos/${n}.png`), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
 [...LOGOS, 'rasante'].forEach(texLogo);
 export async function criarMundo(renderer, leve) {
@@ -167,10 +167,10 @@ export async function criarMundo(renderer, leve) {
   const giratorio = new THREE.Group(); giratorio.position.set(0, 0, Z.centro); loja.add(giratorio);
   const disco = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.6, .16, 96), new THREE.MeshStandardMaterial({ color: '#0b0c0e', roughness: .25, metalness: .6 })); disco.position.y = .08; giratorio.add(disco);
   const aroM = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.2, .5) }); const aro = new THREE.Mesh(new THREE.TorusGeometry(3.3, .025, 8, 128), aroM); aro.rotation.x = Math.PI / 2; aro.position.y = .17; giratorio.add(aro);
-  const lugares = [[0, .16, Z.centro, .55], [-6.7, 0, 460.2, .75], [6.7, 0, 460.2, -.75], [-10.6, 0, 467.6, .9], [10.6, 0, 467.6, -.9], [5.2, 0, 473.6, -.5]].map(([x, y, z, r]) => ({ x, y, z, yaw: Math.PI + r }));
+  const lugares = [[0, .16, Z.centro, .55], [-6.7, 0, 460.2, .75], [6.7, 0, 460.2, -.75], [-10.6, 0, 467.6, .9], [10.6, 0, 467.6, -.9], [5.2, 0, 473.6, -.5], [-5.2, 0, 473.6, .5]].map(([x, y, z, r]) => ({ x, y, z, yaw: Math.PI + r }));
   for (const l of lugares.slice(1)) { const o = new THREE.Mesh(new THREE.TorusGeometry(3, .014, 6, 96), new THREE.MeshBasicMaterial({ color: '#ffb070', transparent: true, opacity: .45 })); o.rotation.x = Math.PI / 2; o.position.set(l.x, .02, l.z); l.anel = o; loja.add(o); }
   // em tela vertical o salão vira duas colunas, para todos os carros caberem no quadro
-  const largos = lugares.map((l) => [l.x, l.z, l.yaw]), altos = [largos[0], [-2.3, 455, Math.PI + .35], [2.3, 455, Math.PI - .35], [-4.7, 471.5, Math.PI + .5], [4.7, 471.5, Math.PI - .5], [0, 477, Math.PI + .5]];
+  const largos = lugares.map((l) => [l.x, l.z, l.yaw]), altos = [largos[0], [-2.3, 455, Math.PI + .35], [2.3, 455, Math.PI - .35], [-4.7, 471.5, Math.PI + .5], [4.7, 471.5, Math.PI - .5], [2.4, 478, Math.PI - .5], [-2.4, 478, Math.PI + .5]];
   const arrumarSalao = (vertical) => lugares.forEach((l, i) => { [l.x, l.z, l.yaw] = (vertical ? altos : largos)[i]; if (l.anel) { l.anel.position.set(l.x, .02, l.z); l.anel.scale.setScalar(vertical ? .72 : 1); } });
 
   const facho = new THREE.Mesh(new THREE.CylinderGeometry(.5, 3.3, 6.6, 64, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { lzS: luzU.lzS }, vertexShader: 'varying float y,b;void main(){y=uv.y;vec4 p=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*normal);b=abs(dot(n,normalize(p.xyz)));gl_Position=projectionMatrix*p;}', fragmentShader: 'varying float y,b;uniform vec4 lzS;void main(){float a=pow(b,2.2)*smoothstep(0.,1.,y)*(.25+y)*.16*lzS.w;gl_FragColor=vec4(vec3(1.,.95,.86)*a,a);}' })); facho.layers.set(1); facho.renderOrder = 7; facho.visible = false; cena.add(facho);
