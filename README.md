@@ -13,7 +13,7 @@ npm run build    # gera dist/
 - `src/mundo.js`: hero, túnel, estrada, prédio e showroom
 - `src/main.js`: troca de carros, roteiro de câmera do scroll, ficha e test drive
 - `src/luz.js`: reflexo calculado por pixel em cada cenário e luz dos faróis no chão
-- `src/som.js` e `public/sons/motor.js`: giro, marchas e estouros; as gravações de `public/sons` tocam em laços por faixa de giro (`src/bancos.js`)
+- `src/som.js` e `public/sons/motor.js`: giro, marchas e estouros gravados (`estouros.mp3`), só no showroom e na pista; as gravações de `public/sons` tocam em laços por faixa de giro (`src/bancos.js`)
 - `src/fumaca.js`: vapor do escape e chama dos estouros
 - `src/cabine.js`: interiores (`public/cabines`), luz das janelas, relógios e telas
 
