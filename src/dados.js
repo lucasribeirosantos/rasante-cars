@@ -34,7 +34,7 @@ export const CARROS = [
     ano: 2014, km: 26900, preco: 890000, cv: 466, zeroCem: 3.8, vmax: 290, nm: 630, peso: 1499, motorNaFrente: true, motor: 'V8 6.2 aspirado', cambio: 'Automático, 6 marchas', cil: 8,
     frase: 'Torque antes de você pedir.', cor: '#0f3fae', letra: ['#6fa2ff', '#081f5c'], escape: [[.18, .31, -2.08], [.06, .31, -2.08], [-.06, .31, -2.08], [-.18, .31, -2.08]], comprimento: 4.49,
     cores: ['#0f3fae', '#b80f16', '#f2f2ee', '#131417', '#e6b400', '#5b6066'],
-    giro: /(Rim|Tire|Brake_?\s?Disc)/i, fixo: /Caliper/i, tinta: /^Car_Paint$/, farol: /Main_Headlight_Lens|Daylight_Cover/, lampadas: [[.665, .655, .03]], lanterna: /Tail_Lights_Red_Cover/, descartar: /Shadow/, partes: {},
+    giro: /(Rim|Tire|Brake_?\s?Disc)/i, fixo: /Caliper/i, tinta: /^Car_Paint$/, farol: /Main_Headlight_Lens|Daylight_Cover/, lampadas: [[.665, .655, .03]], tampa: { curva: [[0, 2.1], [.15, 2.075], [.3, 2.035], [.45, 1.965], [.55, 1.9], [.62, 1.84]], y: [.25, .53], chao: .2, fundo: 1.0 }, lanterna: /Tail_Lights_Red_Cover/, descartar: /Shadow/, partes: {},
     cena: { parede: ['#39424f', '#10141b'], piso: '#1a2029', tex: 'concreto', texF: 0.7, fita: 1.6, fitaCor: '#cfe2ff', feixe: 0, luz: 0.5, refl: 0.5 } },
   { id: 'c4s', arquivo: 'c4s', marca: 'Porsche', nome: '911 Carrera 4S (991)', letras: 'CARRERA', tipo: 'Esportivo',
     ano: 2013, km: 31800, preco: 720000, cv: 400, zeroCem: 4.1, vmax: 297, nm: 440, peso: 1465, motor: 'Boxer 6 3.8 aspirado', cambio: 'PDK, 7 marchas', cil: 6,

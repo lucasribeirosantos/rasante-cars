@@ -68,6 +68,15 @@ export const opcoes = { maxTex: 0 }; // no celular, texturas dos carros até 512
 const menor = (t) => { const M = opcoes.maxTex, i = t?.image; if (!M || !i || !(i.width > M || i.height > M) || t.source.reduzida) return t; const k = M / Math.max(i.width, i.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.width * k)); c.height = Math.max(1, Math.round(i.height * k)); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); t.source.data = c; t.source.reduzida = true; t.source.needsUpdate = t.needsUpdate = true; i.close?.(); return t; };
 const pedidos = {}, pegar = (n) => (pedidos[n] ||= loader.loadAsync(`/models/${n}.glb`)); // o arquivo pode ser pedido antes da hora de montar
 export const adiantar = (cfg) => { pegar(cfg.arquivo).catch(() => {}); pegar(cfg.arquivo + '_lod').catch(() => {}); };
+/* Fecha o vão atrás da grade: radiador escuro com aletas, acompanhando a curva do para-choque, e o assoalho até as rodas.
+   `curva`: [x, z] do centro para a ponta; `y`: base e topo; `fundo`: até onde vai o assoalho. */
+let matTampa; const materiaisTampa = () => (matTampa ||= [['#0b0c0e', textura((x, w, h) => { x.fillStyle = '#8d8d8d'; x.fillRect(0, 0, w, h); x.fillStyle = '#1c1c1c'; for (let i = 0; i < 16; i++) x.fillRect(0, i * h / 16, w, h / 32); x.fillStyle = '#cfcfcf'; for (let i = 0; i < 4; i++) x.fillRect(i * w / 4, 0, w / 40, h); }, 128, 128)], ['#060607', null]].map(([color, map]) => { if (map) { map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 4; } return iluminar(new THREE.MeshStandardMaterial({ color, map: map || BRANCO, normalMap: PLANO, roughnessMap: BRANCO, metalnessMap: BRANCO, roughness: .85, metalness: 0, side: THREE.DoubleSide })); }));
+function tampar({ curva, y: [a, b], fundo, chao }) {
+  const xz = [...curva.slice(1).map(([x, z]) => [-x, z]).reverse(), ...curva], n = xz.length;
+  const faixa = (P, uv) => { const g = new THREE.BufferGeometry(), ix = []; for (let i = 0; i < n - 1; i++) ix.push(i, i + 1, i + n, i + 1, i + n + 1, i + n); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('ao', new THREE.BufferAttribute(new Float32Array(n * 2).fill(1), 1)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix), 1)); g.computeVertexNormals(); return g; };
+  const linha = (y, f = (z) => z) => xz.flatMap(([x, z]) => [x, y, f(z)]), uv = (v) => xz.flatMap(([x]) => [x * 7, v]), [rad, liso] = materiaisTampa();
+  return [[faixa([...linha(a), ...linha(b)], [...uv(0), ...uv(2)]), rad], [faixa([...linha(chao), ...linha(chao, () => fundo)], [...uv(0), ...uv(1)]), liso], [faixa([...linha(chao), ...linha(a)], [...uv(0), ...uv(1)]), liso], [faixa([...linha(b), ...linha(b, () => fundo)], [...uv(0), ...uv(1)]), liso]];
+}
 export async function carregarMolde(cfg, alta = null) { await MeshoptSimplifier.ready; // com `alta`, carrega a versão leve usando a mesma tinta
   const [gltf, sombraTex] = await Promise.all([pegar(cfg.arquivo + (alta ? '_lod' : '')), alta ? null : texLoader.loadAsync(`/sombras/${cfg.id}.webp`)]);
   delete pedidos[cfg.arquivo + (alta ? '_lod' : '')]; const raiz = gltf.scene; raiz.updateMatrixWorld(true);
@@ -118,6 +127,7 @@ export async function carregarMolde(cfg, alta = null) { await MeshoptSimplifier.
     if (cfg.farol?.test(mat.name) && b.max.z > 0) caixas.frente.union(b);
     if (cfg.lanterna?.test(mat.name) && b.min.z < -1) caixas.tras.union(b);
   }
+  if (cfg.tampa) for (const [g, m] of tampar(cfg.tampa)) por('corpo', m, g);
   const partes = {};
   for (const nome in grupos) { partes[nome] = []; for (const [mat, gs] of grupos[nome]) { const g = gs.length > 1 ? mergeGeometries(gs) : gs[0]; partes[nome].push([g, mat]); } }
   const caixaDe = (nome) => { const b = new THREE.Box3(); partes[nome].forEach(([g]) => { g.computeBoundingBox(); b.union(g.boundingBox); }); return b; };
