@@ -2,13 +2,14 @@
    faixa de giro e tocam no processador public/sons/motor.js. O giro nasce aqui: inércia do motor em ponto
    morto, marchas reais em movimento, corte no limite e estouros no escape nas trocas dos esportivos. */
 import { BANCOS, ESTOUROS, PARTIDAS } from './bancos.js';
+// vol e agudo: correção de gravações mais altas ou chiadas que as outras
 // marchas: velocidade em km/h no giro máximo; estalo 0 = carro que não estoura no escape
 export const MOTOR = {
   gallardo: { reduz: .62, cil: 10, lenta: 860, red: 8000, marchas: [92, 134, 180, 228, 276, 332], sobe: 12500, troca: .13, tubo: 0, estalo: 1, tom: 1.02 },
   m4: { reduz: .62, cil: 6, lenta: 790, red: 7200, marchas: [56, 90, 128, 168, 212, 256, 292, 330], sobe: 10500, troca: .12, tubo: .9, estalo: 1, tom: 0.95 },
   p930: { reduz: .56, cil: 6, lenta: 860, red: 6800, marchas: [82, 142, 200, 262], sobe: 8200, troca: .3, tubo: .7, estalo: .8, tom: 0.88 },
   corvette: { reduz: .58, cil: 8, lenta: 650, red: 6500, marchas: [80, 122, 172, 226, 282, 330], sobe: 9000, troca: .16, tubo: 0, estalo: .85, tom: 0.8 },
-  c4s: { reduz: .62, cil: 6, lenta: 720, red: 7400, marchas: [70, 115, 160, 206, 250, 292, 330], sobe: 11500, troca: .1, tubo: 0, estalo: .9, tom: 1.06 },
+  c4s: { reduz: .62, cil: 6, lenta: 720, red: 7400, marchas: [70, 115, 160, 206, 250, 292, 330], sobe: 11500, troca: .1, tubo: 0, estalo: .9, tom: 1.06, vol: .92, agudo: .2 },
   p208: { reduz: .48, cil: 3, lenta: 880, red: 6200, marchas: [48, 80, 112, 142, 170, 196, 226], sobe: 7600, troca: .16, tubo: .55, estalo: 0 },
   raptor: { reduz: .48, cil: 6, lenta: 890, red: 5900, marchas: [42, 66, 92, 116, 140, 176], sobe: 7000, troca: .22, tubo: 1, estalo: 0 },
 };
@@ -60,9 +61,9 @@ export class Som {
   carregar(id) { return (this.bufs[id] ||= fetch(`/sons/${id}.mp3`).then((r) => { if (!r.ok) throw Error('som ' + r.status); return r.arrayBuffer(); }).then((b) => this.ctx.decodeAudioData(b)).then((b) => { // o pulso no começo do arquivo marca o ponto zero (cada navegador corta o MP3 num lugar); o ronco começa depois de 5000 e não pode entrar na busca
     const d = b.getChannelData(0); let k = 0, m = 0; for (let i = 0; i < 5000; i++) if (Math.abs(d[i]) > m) { m = Math.abs(d[i]); k = i; } const zero = k - 2400; return { pcm: d.slice(), zero }; }).catch((e) => { delete this.bufs[id]; throw e; })); }
   async usar(id) { if (!this.ctx || this.id === id) return; this.id = id; let b; try { b = await this.carregar(id); } catch (e) { console.error(e); this.id = null; return; } if (this.id !== id) return; const m = MOTOR[id];
-    this.no.port.postMessage({ banco: { pcm: b.pcm, bancos: BANCOS[id].map(([a, ...r]) => [a + b.zero, ...r]), cil: m.cil, lenta: m.lenta, red: m.red, tubo: m.tubo, tom: m.tom || 1, rpm: m.lenta } }); }
+    this.no.port.postMessage({ banco: { pcm: b.pcm, bancos: BANCOS[id].map(([a, ...r]) => [a + b.zero, ...r]), cil: m.cil, lenta: m.lenta, red: m.red, tubo: m.tubo, tom: m.tom || 1, vol: m.vol, agudo: m.agudo, rpm: m.lenta } }); }
   // toca a partida gravada e devolve o motor ao banco de giros na emenda; resolve quando o som começa
-  async partir(id) { if (!this.ligado) return; this.parar(); const vez = (this.vez = (this.vez || 0) + 1); this.usar(id); const b = await this.carregar('partida_' + id); if (vez !== this.vez) return; const c = this.ctx, t = c.currentTime, d = PARTIDAS[id].at(-1)[0], B = c.createBuffer(1, b.pcm.length, 48000); B.copyToChannel(b.pcm, 0); const n = c.createBufferSource(), g = c.createGain(); n.buffer = B; n.connect(g).connect(this.vol); g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(1, t + d - .45); g.gain.linearRampToValueAtTime(0, t + d); n.start(t, (6400 + b.zero) / 48000); n.stop(t + d + .05); this.igni = { n, g, fim: t + d - .4 }; }
+  async partir(id) { if (!this.ligado) return; this.parar(); const vez = (this.vez = (this.vez || 0) + 1); this.usar(id); const b = await this.carregar('partida_' + id); if (vez !== this.vez) return; const c = this.ctx, t = c.currentTime, d = PARTIDAS[id].at(-1)[0], B = c.createBuffer(1, b.pcm.length, 48000); B.copyToChannel(b.pcm, 0); const n = c.createBufferSource(), g = c.createGain(); n.buffer = B; n.connect(g).connect(this.vol); const v = MOTOR[id].vol || 1; g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + d - .45); g.gain.linearRampToValueAtTime(0, t + d); n.start(t, (6400 + b.zero) / 48000); n.stop(t + d + .05); this.igni = { n, g, fim: t + d - .4 }; }
   parar() { this.vez = (this.vez || 0) + 1; if (!this.igni) return; const { n, g } = this.igni, t = this.ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .06); try { n.stop(t + .4); } catch { /* já acabou */ } this.igni = null; }
   cabine(sim) { this.dentro = sim; if (!this.ctx) return; const t = this.ctx.currentTime; this.fora?.gain.setTargetAtTime(sim ? .16 : 1, t, .15); this.cab?.gain.setTargetAtTime(sim ? 1.25 : 0, t, .15); }
   atualizar(m, kmh, ativo) { if (!this.ligado || !this.no) return; if (m.id !== this.id) this.usar(m.id); if (this.igni) { if (this.ctx.currentTime > this.igni.fim) this.igni = null; else if (!ativo || !m.parte) this.parar(); } const mudo = m.parte > 0 && (this.igni || m.parte < .3); this.no.port.postMessage({ rpm: m.rpm, carga: m.carga, corte: m.corte, ativo: ativo && !mudo, pops: m.pops.length ? m.pops.map((p) => [...p]) : null }); this.vento.gain.setTargetAtTime(ativo ? Math.min(.16, kmh / 1500) : 0, this.ctx.currentTime, .2); }
