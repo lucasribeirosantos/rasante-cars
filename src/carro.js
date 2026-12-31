@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { iluminar } from './luz.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -55,7 +56,9 @@ const texRastro = textura((x, w, h) => { const g = x.createLinearGradient(0, 0, 
 // todas as peças usam o mesmo conjunto de texturas (neutras quando faltam), para compilar só um shader
 const cor1 = (...c) => { const t = new THREE.DataTexture(new Uint8Array(c), 1, 1); t.needsUpdate = true; return t; }, BRANCO = cor1(255, 255, 255, 255), PLANO = cor1(128, 128, 255, 255);
 /* ---------- molde: modelo tratado, com geometria e materiais compartilhados ---------- */
-export async function carregarMolde(cfg, alta = null) { // com `alta`, carrega a versão leve usando a mesma tinta
+export const opcoes = { maxTex: 0 }; // no celular, texturas dos carros até 512 px
+const menor = (t) => { const M = opcoes.maxTex, i = t?.image; if (!M || !i || !(i.width > M || i.height > M) || t.source.reduzida) return t; const k = M / Math.max(i.width, i.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.width * k)); c.height = Math.max(1, Math.round(i.height * k)); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); t.source.data = c; t.source.reduzida = true; t.source.needsUpdate = t.needsUpdate = true; i.close?.(); return t; };
+export async function carregarMolde(cfg, alta = null) { await MeshoptSimplifier.ready; // com `alta`, carrega a versão leve usando a mesma tinta
   const [gltf, sombraTex] = await Promise.all([loader.loadAsync(`/models/${cfg.arquivo}${alta ? '_lod' : ''}.glb`), alta ? null : texLoader.loadAsync(`/sombras/${cfg.id}.webp`)]);
   const raiz = gltf.scene; raiz.updateMatrixWorld(true);
   const pecas = [], soltas = [];
@@ -78,7 +81,7 @@ export async function carregarMolde(cfg, alta = null) { // com `alta`, carrega a
   const mats = new Map(), farois = [], lanternas = [];
   const tratar = (mat) => { if (mats.has(mat)) return mats.get(mat); let n = mat;
     if (cfg.tinta.test(mat.name)) n = tinta; else if (alta && !mat.map && !mat.transparent && !(mat.transmission > 0) && !cfg.farol?.test(mat.name) && !cfg.lanterna?.test(mat.name) && !/glass|window|coat|verre/i.test(mat.name)) n = balde(mat);
-    else { const t = mat.transparent || mat.transmission > 0; n = new THREE.MeshStandardMaterial({ name: mat.name, color: mat.color, map: mat.map || BRANCO, normalMap: mat.normalMap || PLANO, roughness: Math.max(.12, mat.roughness), metalness: mat.metalness, roughnessMap: mat.roughnessMap || BRANCO, metalnessMap: mat.metalnessMap || BRANCO, emissive: mat.emissiveMap ? '#000' : mat.emissive, transparent: t, opacity: mat.transmission > 0 ? Math.min(.4, mat.opacity) : mat.opacity, alphaTest: t ? 0 : mat.alphaTest, side: THREE.DoubleSide, depthWrite: !t }); if (!t) for (const k of ["r","g","b"]) n.color[k] = Math.max(n.color[k], .022); if (mat.normalScale) n.normalScale.copy(mat.normalScale); for (const x of [n.map, n.normalMap, n.roughnessMap]) if (x) x.anisotropy = 4;
+    else { const t = mat.transparent || mat.transmission > 0; n = new THREE.MeshStandardMaterial({ name: mat.name, color: mat.color, map: menor(mat.map) || BRANCO, normalMap: menor(mat.normalMap) || PLANO, roughness: Math.max(.12, mat.roughness), metalness: mat.metalness, roughnessMap: menor(mat.roughnessMap) || BRANCO, metalnessMap: menor(mat.metalnessMap) || BRANCO, emissive: mat.emissiveMap ? '#000' : mat.emissive, transparent: t, opacity: mat.transmission > 0 ? Math.min(.4, mat.opacity) : mat.opacity, alphaTest: t ? 0 : mat.alphaTest, side: THREE.DoubleSide, depthWrite: !t }); if (!t) for (const k of ["r","g","b"]) n.color[k] = Math.max(n.color[k], .022); if (mat.normalScale) n.normalScale.copy(mat.normalScale); for (const x of [n.map, n.normalMap, n.roughnessMap]) if (x) x.anisotropy = 4;
       if (/glass|window|coat|verre/i.test(mat.name) && !/red|yellow|light|headlight/i.test(mat.name) && (mat.transparent || mat.transmission > 0 || /glass|window(s)?$/i.test(mat.name))) { n = new THREE.MeshStandardMaterial({ map: BRANCO, normalMap: PLANO, roughnessMap: BRANCO, metalnessMap: BRANCO, side: THREE.DoubleSide, color: '#04060a', roughness: .02, metalness: 0, transparent: true, opacity: /coat/i.test(mat.name) ? .03 : .5, depthWrite: false }); n.userData.vidro = true; }
       if (cfg.farol?.test(mat.name)) { n.emissive = new THREE.Color(cfg.corFarol || '#e9f3ff'); n.emissiveIntensity = 0; n.emissiveMap = null; farois.push(n); }
       if (cfg.lanterna?.test(mat.name)) { n.emissive = new THREE.Color('#ff1208'); n.emissiveIntensity = .15; lanternas.push(n); } iluminar(n); }
@@ -94,7 +97,7 @@ export async function carregarMolde(cfg, alta = null) { // com `alta`, carrega a
     if (fixo || giro) { g.computeBoundingBox(); const larga = g.boundingBox.max.x - g.boundingBox.min.x > .9;
       for (const h of larga ? [metade(g, 1), metade(g, -1)] : [g]) if (h) por((fixo ? 'fixo' : 'giro') + quad(h), M, h); continue; }
     let achou = false;
-    for (const nome in cfg.partes) { const p = cfg.partes[nome]; if (!p.re.test(caminho)) continue; achou = true; const h = p.lado ? metade(g, p.lado) : g; if (h) por(nome, M, h); }
+    for (const nome in cfg.partes) { const p = cfg.partes[nome]; if (!p.re.test(caminho)) continue; achou = true; const h = p.lado ? metade(g, p.lado) : g; if (h) por(nome === 'motor' ? nome : 'corpo', M, h); } // só a tampa do motor se abre, na jornada
     if (!achou) por('corpo', M, g);
     g.computeBoundingBox(); const b = g.boundingBox;
     if (cfg.farol?.test(mat.name) && b.max.z > 0) caixas.frente.union(b);
@@ -126,6 +129,29 @@ export function fundir(molde) {
   partes.corpo = []; for (const [m, gs] of mats) { const j = gs.length > 1 ? mergeGeometries(gs) : gs[0]; j ? partes.corpo.push([j, m]) : gs.forEach((g) => partes.corpo.push([g, m])); }
   return { ...molde, partes, pivos: {} };
 }
+
+/* Peças ao fundo e no espelho do piso: a cor da textura vai para os vértices e tudo o que tem o mesmo tipo de
+   superfície vira uma malha só. Um carro cai de até 49 desenhos para uns 6. */
+const comuns = {}, comum = (k) => (comuns[k] ||= iluminar(new THREE.MeshStandardMaterial(k === 'lente' ? { map: BRANCO, normalMap: PLANO, roughnessMap: BRANCO, metalnessMap: BRANCO, side: THREE.DoubleSide, vertexColors: true, roughness: .12, transparent: true, depthWrite: false } : { map: BRANCO, normalMap: PLANO, roughnessMap: BRANCO, metalnessMap: BRANCO, side: THREE.DoubleSide, vertexColors: true, metalness: k[0] === 'm' ? .9 : 0, roughness: k[1] === 'f' ? .75 : .28 })));
+const amostras = new Map(); function pixels(t) { if (!t?.image || t.image.width <= 1) return null; if (!amostras.has(t.source)) { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(t.image, 0, 0, 128, 128); amostras.set(t.source, x.getImageData(0, 0, 128, 128).data); } return amostras.get(t.source); }
+const pdl = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+function assarLista(lista, forte, reflexo) {
+  const out = [], b = {}, vidros = new Map(), pint = []; let pintM; for (const [g, m] of lista) { const tri = g.index ? g.index.count / 3 : g.attributes.position.count / 3, px = pixels(m.map);
+    if (m.userData.vidro) { vidros.has(m.opacity) || vidros.set(m.opacity, [m, []]); vidros.get(m.opacity)[1].push(g); continue; }
+    if (reflexo && !m.isMeshPhysicalMaterial && (m.transparent || m.alphaTest > 0)) continue; // adesivos e lentes não aparecem no reflexo
+    if (m.isMeshPhysicalMaterial) { pint.push(g); pintM = m; continue; }
+    if (m.alphaTest > 0 || (m.transparent && px) || (!reflexo && px && tri < (forte ? 40 : 260))) { out.push([g, m]); continue; }
+    const n = g.attributes.position.count, t = m.transparent, w = t ? 4 : 3, c = new Float32Array(n * w), uv = g.attributes.uv, velha = m.vertexColors ? g.attributes.color : null, f = (v) => ((v % 1) + 1) % 1;
+    for (let i = 0; i < n; i++) { let r = m.color.r, q = m.color.g, z = m.color.b; if (velha) { r *= velha.getX(i); q *= velha.getY(i); z *= velha.getZ(i); } if (px) { const o = ((f(uv.getY(i)) * 127.99 | 0) * 128 + (f(uv.getX(i)) * 127.99 | 0)) * 4; r *= pdl[px[o]]; q *= pdl[px[o + 1]]; z *= pdl[px[o + 2]]; } c[i * w] = Math.max(.012, r); c[i * w + 1] = Math.max(.012, q); c[i * w + 2] = Math.max(.012, z); if (t) c[i * w + 3] = m.opacity; }
+    const h = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'ao']) h.setAttribute(k, g.attributes[k]); h.setAttribute('color', new THREE.BufferAttribute(c, w)); h.setIndex(g.index); (b[reflexo ? 'nb' : t ? 'lente' : (m.metalness > .5 ? 'm' : 'n') + (m.roughness > .5 ? 'f' : 'b')] ||= []).push(h); }
+  if (pint.length) { const j = pint.length > 1 ? mergeGeometries(pint) : pint[0]; if (j) out.push([j, pintM]); else pint.forEach((g) => out.push([g, pintM])); }
+  for (const k in b) { const j = b[k].length > 1 ? mergeGeometries(b[k]) : b[k][0]; if (j) out.push([j, comum(k)]); else b[k].forEach((g) => out.push([g, comum(k)])); }
+  for (const [m, gs] of vidros.values()) { const j = gs.length > 1 ? mergeGeometries(gs) : gs[0]; if (j) out.push([j, m]); else gs.forEach((g) => out.push([g, m])); } return out; }
+export function assar(molde, forte) { const partes = {}; for (const n in molde.partes) partes[n] = assarLista(molde.partes[n], forte); return { ...molde, partes }; }
+// o espelho enxerga a carroceria numa peça só e as rodas à parte, que continuam girando e esterçando
+export function paraEspelho(molde) { const corpo = [], partes = {}; for (const n in molde.partes) { const v = molde.pivos[n]; if (n === 'corpo' || v) molde.partes[n].forEach(([g, m]) => corpo.push([v ? g.clone().translate(v.x, v.y, v.z) : g, m])); else partes[n] = assarLista(molde.partes[n], true, true); } partes.corpo = assarLista(corpo, true, true); for (const n in partes) partes[n] = partes[n].map(([g, m]) => [emagrecer(g), m]); return { ...molde, partes }; }
+// o reflexo sai borrado: um quinto dos triângulos dá a mesma imagem
+function emagrecer(g) { const n = g.attributes.position.count, ix = g.index ? g.index.array : Uint32Array.from({ length: n }, (_, i) => i), alvo = Math.floor(ix.length * .2 / 3) * 3; if (alvo < 900) return g; const pos = new Float32Array(n * 3), p = g.attributes.position; for (let i = 0; i < n; i++) { pos[i * 3] = p.getX(i); pos[i * 3 + 1] = p.getY(i); pos[i * 3 + 2] = p.getZ(i); } const [novo] = MeshoptSimplifier.simplifySloppy(ix, pos, 3, null, alvo, 1); if (novo.length < 300) return g; const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(new THREE.BufferAttribute(new Uint32Array(novo), 1)); return h; }
 
 /* ---------- carro: instância com física própria ---------- */
 const planoLamp = new THREE.PlaneGeometry(1, 1);

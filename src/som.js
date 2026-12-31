@@ -43,13 +43,14 @@ export class Motor {
   }
 }
 export class Som {
-  ligado = false; bufs = {}; id = null; dentro = false;
+  ligado = false; volume = 1; bufs = {}; id = null; dentro = false;
   // liga ou silencia; o áudio só é criado no primeiro clique que liga um motor
   async ajustar(on, id) { if (!on && !this.ctx) return; if (this.ligado !== on) await this.alternar(id || this.id); else if (on) await this.usar(id); }
   async alternar(id) { if (!this.ctx) await (this.pronto ||= this.montar().catch((e) => { this.pronto = this.ctx = null; throw e; })); await this.ctx.resume(); this.ligado = !this.ligado; this.mestre.gain.setTargetAtTime(this.ligado ? 1 : 0, this.ctx.currentTime, .12); if (this.ligado) await this.usar(id); return this.ligado; }
+  regular(v) { this.volume = v; if (this.ctx && this.saida) this.saida.gain.setTargetAtTime(v * v, this.ctx.currentTime, .03); } // ao quadrado: o ouvido percebe como linear
   async montar() {
     const c = (this.ctx = new AudioContext({ sampleRate: 48000 })); await c.audioWorklet.addModule('/sons/motor.js');
-    this.mestre = c.createGain(); this.mestre.gain.value = 0; const lim = c.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 4; lim.ratio.value = 12; lim.attack.value = .002; lim.release.value = .12; this.mestre.connect(lim).connect(c.destination);
+    this.mestre = c.createGain(); this.mestre.gain.value = 0; const lim = c.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 4; lim.ratio.value = 12; lim.attack.value = .002; lim.release.value = .12; this.saida = c.createGain(); this.saida.gain.value = this.volume ** 2; this.mestre.connect(lim).connect(this.saida).connect(c.destination);
     this.no = new AudioWorkletNode(c, 'motor', { numberOfInputs: 0, outputChannelCount: [1] }); this.vol = c.createGain(); this.vol.gain.value = 1.7; this.no.connect(this.vol); this.pcm('estouros').then((b) => this.no.port.postMessage({ estouros: { pcm: b.pcm, fortes: ESTOUROS.avulsos, lugares: ESTOUROS.lugares.map(([a, n]) => [a + b.zero, n]) } })).catch(console.error);
     // fora: som direto e o retorno curto das paredes. Dentro da cabine: agudos barrados pelo vidro e grave da carroceria
     this.fora = c.createGain(); this.cab = c.createGain(); this.cab.gain.value = 0; this.vol.connect(this.fora).connect(this.mestre);

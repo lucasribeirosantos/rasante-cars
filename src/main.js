@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import Lenis from 'lenis';
 import { CARROS, brl } from './dados.js';
-import { carregarMolde, Carro, fundir } from './carro.js';
+import { assar, paraEspelho, opcoes, carregarMolde, Carro, fundir } from './carro.js';
 import { criarMundo, YAW_POUSO, Z } from './mundo.js';
 import { TRACOS, CENTRO } from './mapa.js';
 import { luzU, farolU } from './luz.js';
@@ -19,7 +19,7 @@ history.scrollRestoration = 'manual'; scrollTo(0, 0);
 const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.info.autoReset = false;
 const integrada = leve || (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return /intel|swiftshader|basic render/i.test(e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); })();
-const DPR_MIN = Math.min(1, devicePixelRatio); let dpr = Math.min(devicePixelRatio, integrada ? 1.25 : 2);
+opcoes.maxTex = leve ? 512 : 0; const DPR_MAX = Math.min(devicePixelRatio, integrada && !leve ? 1.25 : 2), DPR_MIN = Math.min(1, devicePixelRatio); let dpr = leve ? Math.min(1.5, DPR_MAX) : DPR_MAX; // o celular começa em 1,5 e sobe se sobrar folga
 const camera = new THREE.PerspectiveCamera(28, 1, .1, 900); camera.layers.enable(1);
 let fumaca, mundo, retrato = false, W = 1, H = 1;
 function medir() { W = innerWidth; H = innerHeight; retrato = W / H < 1; camera.aspect = W / H; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); }
@@ -78,7 +78,7 @@ function coresEstudio(cena, dur = 0) { for (const [k, x] of [['lzP', cena.parede
 const canal = CARROS.map((_, i) => [20 + (i >> 1) * 40, i % 2 ? 70 : 16]);
 canal.forEach(([x, y], i) => { const b = document.createElement('button'); b.style.left = x + 'px'; b.style.top = y + 'px'; b.style.setProperty('--dy', i % 2 ? '17px' : '-17px'); b.innerHTML = `<span>${i + 1}</span>`; b.setAttribute('aria-label', `${i + 1}ª marcha: ${CARROS[i].marca} ${CARROS[i].nome}`); b.disabled = true; b.onclick = () => trocar(i); $('#cambio').append(b); });
 function moverCambio(i) { const [x, y] = canal[i]; gsap.timeline({ defaults: { duration: .13, ease: 'power2.inOut' } }).to('#bola', { attr: { cy: 43 } }).to('#bola', { attr: { cx: x } }).to('#bola', { attr: { cy: y }, ease: 'back.out(2)', duration: .2 }); $$('#cambio button').forEach((b, k) => b.setAttribute('aria-pressed', k === i)); }
-const vizinho = (d) => { for (let k = 1; k < 7; k++) { const i = (S.atual + d * k + 12) % 6; if (moldes[CARROS[i].id]) return trocar(i); } };
+const vizinho = (d) => { for (let k = 1; k < 7; k++) { const i = (S.atual + d * k + 14) % 7; if (moldes[CARROS[i].id]) return trocar(i); } };
 $('.seta.esq').onclick = () => vizinho(-1); $('.seta.dir').onclick = () => vizinho(1);
 
 /* ================= LEGENDAS DO SCROLL ================= */
@@ -172,8 +172,10 @@ $('#cBotoes').onpointerdown = (e) => { const b = e.target.closest('[data-c=gas]'
 $('#sairCabine').onclick = sairCabine;
 $('#btCamera').innerHTML = ICONES.camera + '<span>Câmera</span>';
 async function cameraPista() { if (S.modo !== 'pista' || !pilota) return; const c = pilota; if (cab.atual) return despir(); $('#btCamera').disabled = true; try { const k = await sentar(c); if (pilota === c) { cab.ligado = true; cab.teto = cab.seta = 0; vestir(c, k); } } catch (e) { console.error(e); } finally { $('#btCamera').disabled = false; } } $('#btCamera').onclick = (e) => { cameraPista(); e.currentTarget.blur(); };
+// pé fora do acelerador: o carro segue rolando; seguram o ar, os pneus e o freio-motor, que cresce a cada redução
+const solto = (v, id) => { const M = MOTOR[id], r = M.marchas.at(-1) / M.marchas[motor.marcha]; return .13 + v * v * .00042 + (motor.troca ? 0 : .85 * r * (.3 + .7 * motor.rpm / M.red)) * Math.min(1, v / 4) + (v < 1.6 ? .5 : 0); };
 function passoCabine(dt) { // rolos: mesma potência e mesmo arrasto da pista
-  const m = cab.carro.cfg, vm = m.vmax, gas = cab.ligado && (cab.gas || teclas.w) ? 1 : 0; S.pedal = gas; cab.kmh += (gas ? (motor.troca ? 0 : 100 / m.zeroCem * 1.15 * (1 - Math.pow(cab.kmh / vm, 1.7))) : -(teclas.s || teclas.b ? 130 : cab.kmh > 3 ? 14 + cab.kmh * .12 : 30)) * dt; cab.kmh = clamp(cab.kmh, 0, vm); S.kmh = cab.kmh;
+  const m = cab.carro.cfg, vm = m.vmax, gas = cab.ligado && (cab.gas || teclas.w) ? 1 : 0; S.pedal = gas; cab.kmh += (gas ? (motor.troca ? 0 : 100 / m.zeroCem * 1.15 * (1 - Math.pow(cab.kmh / vm, 1.7))) : -(teclas.s || teclas.b ? 130 : !cab.ligado ? 20 : 3.6 * solto(cab.kmh / 3.6, m.id))) * dt; cab.kmh = clamp(cab.kmh, 0, vm); S.kmh = cab.kmh;
   const lado = (teclas.a ? 1 : 0) - (teclas.d ? 1 : 0); cab.vol += (lado * .5 - cab.vol) * Math.min(1, dt * 4); cab.carro.dirAlvo = cab.vol; }
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _m = new THREE.Matrix4();
 function cameraCabine(dt, agora) { const k = cab.atual, c = cab.carro, C = k.C, P2 = S.modo === 'pista'; cab.yaw += (cab.yA - cab.yaw) * Math.min(1, dt * 9); cab.pit += (cab.pA - cab.pit) * Math.min(1, dt * 9); k.volante.rotation.z = -c.dirAtual * C.volta * -1;
@@ -190,7 +192,7 @@ $('#btPista').onclick = () => dirigir(sel.cfg.id); $('#sairPista').onclick = sai
 $$('.toque button').forEach((b) => { const k = b.dataset.t; b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); teclas[k] = true; }; b.onpointerup = b.onpointercancel = () => (teclas[k] = false); });
 function passoPista(dt) { // modelo de bicicleta: potência, arrasto, freio e limite de aderência
   const c = pilota.cfg, r = pilota.raiz, vm = c.vmax / 3.6, ac = 27.8 / c.zeroCem * 1.25; let a = 0;
-  if (teclas.w) a += ac * (1 - Math.pow(Math.max(0, P.v) / vm, 1.6)); if (teclas.s) a -= P.v > .5 ? 13 : 4 * (P.v > -8 ? 1 : 0); if (teclas.b) a -= Math.sign(P.v) * Math.min(16, Math.abs(P.v) / dt); if (!teclas.w && !teclas.s) a -= P.v * .35; a -= P.v * Math.abs(P.v) * .0006; P.v += a * dt; if (Math.abs(P.v) < .04 && !teclas.w && !teclas.s) P.v = 0;
+  if (teclas.w) a += ac * (1 - Math.pow(Math.max(0, P.v) / vm, 1.6)); if (teclas.s) a -= P.v > .5 ? 13 : 4 * (P.v > -8 ? 1 : 0); if (teclas.b) a -= Math.sign(P.v) * Math.min(16, Math.abs(P.v) / dt); if (!teclas.w && !teclas.s && !teclas.b) { const f = solto(Math.abs(P.v), c.id); a -= Math.abs(P.v) <= f * dt ? P.v / dt : Math.sign(P.v) * f; } else a -= P.v * Math.abs(P.v) * .0006; P.v += a * dt;
   const lim = Math.min(.52, Math.atan(pilota.entreEixos * 11 / Math.max(4, P.v * P.v))), alvo = ((teclas.a ? 1 : 0) - (teclas.d ? 1 : 0)) * lim; P.dir += (alvo - P.dir) * Math.min(1, dt * 5); P.yaw += P.v / pilota.entreEixos * Math.tan(P.dir) * dt; pilota.dirAlvo = P.dir;
   // anda em passos curtos com dois círculos, um em cada eixo: raspa e desliza na parede em vez de travar
   const mapa = mundo.mapa, n = Math.max(1, Math.ceil(Math.abs(P.v) * dt / .6)), meio = pilota.entreEixos * .5, raioC = .98, h = dt / n; obst.length = 0; for (const g of [deFora, longe]) for (const k in g) { const o = g[k].raiz; if (o.visible && Math.abs(o.position.x - r.position.x) < 12 && Math.abs(o.position.z - r.position.z) < 12) for (const s of [1, -1]) obst.push({ x: o.position.x + Math.sin(o.rotation.y) * 1.35 * s, z: o.position.z + Math.cos(o.rotation.y) * 1.35 * s, r: .95 }); }
@@ -210,9 +212,11 @@ addEventListener('pointerup', (e) => { if (!arrasto) return; const dx = e.client
 addEventListener('keydown', (e) => { const rola = { ArrowDown: 1, PageDown: 1, End: 1, ' ': 1, ArrowUp: -1, PageUp: -1, Home: -1 }[e.key]; if (auto && rola) return e.preventDefault(); if (/INPUT|SELECT/.test(e.target.tagName)) return; if (S.modo === 'ficha' && rola && e.key !== ' ' && !painelRola($('#ficha'), rola)) fecharFicha(); if (S.modo === 'cabine') { if (mapa[e.code] && !(e.target.closest?.('button') && e.code === 'Space')) { if (mapa[e.code] === 'w' && !cab.ligado) avisar('Ligue o motor primeiro'); teclas[mapa[e.code]] = true; e.preventDefault(); } if (e.key === 'Escape') sairCabine(); return; } if (S.modo === 'pista') { if (e.code === 'KeyC' && !e.repeat) return cameraPista(); if (mapa[e.code]) { teclas[mapa[e.code]] = true; e.preventDefault(); } if (e.key === 'Escape') sairPista(); return; } if (e.key === 'Escape') return fecharFicha(); if (S.modo === 'jornada' && S.u < .3) { if (e.key === 'ArrowRight') vizinho(1); if (e.key === 'ArrowLeft') vizinho(-1); if (/^[1-7]$/.test(e.key)) trocar(+e.key - 1); } });
 addEventListener('keyup', (e) => { if (mapa[e.code]) teclas[mapa[e.code]] = false; }); addEventListener('blur', () => { for (const k in teclas) teclas[k] = false; });
 // som só existe no showroom e na pista, e só depois que a pessoa liga o motor; o botão do topo silencia
-let querSom = true; const btSom = $('#btSom'), pintarSom = () => { btSom.setAttribute('aria-pressed', querSom); $('span', btSom).textContent = querSom ? 'ligado' : 'desligado'; }; pintarSom();
+let querSom = true; const btSom = $('#btSom'), caixaSom = $('#som'), volume = $('#volume'); { let v = 80; try { v = +(localStorage.getItem('rasante-volume') ?? 80); } catch { /* sem armazenamento */ } volume.value = v >= 5 && v <= 100 ? v : 80; som.regular(volume.value / 100); }
+const pintarSom = () => { const v = querSom ? +volume.value : 0; btSom.setAttribute('aria-pressed', !v); caixaSom.dataset.nivel = v > 55 ? 2 : v ? 1 : 0; volume.style.setProperty('--v', v + '%'); volume.setAttribute('aria-valuetext', v ? v + '%' : 'mudo'); }; pintarSom();
+volume.oninput = () => { const v = +volume.value; som.regular(v / 100); if (v && !querSom) { querSom = true; acordarSom(); } pintarSom(); if (v) try { localStorage.setItem('rasante-volume', v); } catch { /* sem armazenamento */ } }; volume.onpointerup = () => volume.blur(); // devolve o teclado para a direção
 function acordarSom() { const c = pilota || sel || cab.carro; if (querSom && c) return som.ajustar(true, c.cfg.id).catch(console.error); }
-btSom.onclick = () => { querSom = !querSom; pintarSom(); querSom ? acordarSom() : som.ajustar(false).catch(console.error); };
+btSom.onclick = () => { querSom = !(querSom && +volume.value); if (querSom && !+volume.value) { volume.value = 60; som.regular(.6); } pintarSom(); btSom.blur(); querSom ? acordarSom() : som.ajustar(false).catch(console.error); };
 function ligar(on) { S.lig = on; if (on) darPartida(); else motor.show = -1; }
 // o giro só começa a subir quando a gravação da partida está tocando
 async function darPartida() { const c = pilota || sel || cab.carro; motor.espero = true; try { await Promise.race([acordarSom()?.then(() => som.partir(c.cfg.id)), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { console.error(e); } motor.espero = false; motor.arranque(); }
@@ -295,7 +299,7 @@ function quadro(agora) {
     if (id) { motor.passo(dt, id, S.pedal, S.kmh); S.rpm = motor.rpm; const giro = clamp((motor.rpm - MOTOR[id].lenta) / (MOTOR[id].red - MOTOR[id].lenta), 0, 1); if (alvoC) alvoC.vibra = sel && !S.lig && !cab.atual ? 0 : cab.atual ? giro * .15 * cab.ligado : giro * (S.kmh > 3 ? .3 : 1); if (S.revCarro && S.revCarro !== alvoC) { S.revCarro.vibra = 0; S.revCarro = null; }
       const vivo = !cab.atual && alvoC?.raiz.visible && (naHero ? !S.intro && !S.ocupado : pista || (sel ? S.lig : u < 12.3)); fumaca.passo(dt, vivo ? alvoC : null, giro, motor, camera, S.kmh); } }
   giros.style.transform = `rotate(${-130 + S.rpm / 1000 * 32.5}deg)`; $('#kmh').textContent = Math.round(S.kmh); $('#giros').classList.toggle('on', pista || (u > .9 && u < 15 && S.modo === 'jornada')); if (pista) $('#giros').style.position = 'fixed'; else $('#giros').style.position = '';
-  som.atualizar(motor, S.kmh, tocando()); { const m = S.modo !== 'jornada'; if (btSom.hidden === m) btSom.hidden = !m; const b = S.modo === 'ficha' && $('#fPecas [data-p=partida]'); if (b && b.getAttribute('aria-pressed') !== String(!!S.lig)) { b.setAttribute('aria-pressed', !!S.lig); $('span', b) ? ($('span', b).textContent = S.lig ? 'Desligar' : 'Ligar') : 0; } } $('#hero').classList.toggle('fora', u > .12 || S.intro);
+  som.atualizar(motor, S.kmh, tocando()); { const m = S.modo !== 'jornada'; if (caixaSom.hidden === m) caixaSom.hidden = !m; const b = S.modo === 'ficha' && $('#fPecas [data-p=partida]'); if (b && b.getAttribute('aria-pressed') !== String(!!S.lig)) { b.setAttribute('aria-pressed', !!S.lig); $('span', b) ? ($('span', b).textContent = S.lig ? 'Desligar' : 'Ligar') : 0; } } $('#hero').classList.toggle('fora', u > .12 || S.intro);
   for (const l of legs) { const on = S.modo === 'jornada' && u > l.a && u < l.b; if (on !== l.on) { l.on = on; l.el.classList.toggle('on', on); } }
   document.body.classList.toggle('no-tunel', (u > .5 && u < 12.4 && !pista) || lenis.scroll > j + H * .3); const tema = !naHero || u > .3 || S.intro ? '#fff' : ''; if (tema !== temaAnt) { temaAnt = tema; $('#topo').style.color = tema; }
   const rot = S.modo === 'jornada' && u > 16.75, postos = []; for (const id of Object.keys(rotulos).sort((a, b) => (daLoja[a]?.raiz.position.z || 0) - (daLoja[b]?.raiz.position.z || 0))) { const b = rotulos[id], c = daLoja[id]; if (!rot || !c) { b.style.visibility = 'hidden'; continue; } v3.copy(c.raiz.position); v3.y += c.molde.medidas.H + .55; v3.project(camera); const ok = v3.z < 1 && Math.abs(v3.x) < .96; b.style.visibility = ok ? 'visible' : 'hidden'; if (ok) { const m = b.offsetWidth / 2, x = clamp((v3.x + 1) / 2 * W, m + 8, W - m - 8), h = b.offsetHeight; let y = (1 - v3.y) / 2 * H; for (let k = 0; k < 6; k++) { const o = postos.find((o) => Math.abs(o.x - x) < o.m + m && Math.abs(o.y - y) < h); if (!o) break; y = o.y - h; } postos.push({ x, y, m }); b.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; } }
@@ -306,10 +310,11 @@ function quadro(agora) {
   const fuma = fumaca.viva; if (parado > .5 && nitido && !fuma) return; if (parado > .5 && fuma && agora - ultimoDes < 45) return; ultimoDes = agora;
   renderer.info.reset(); const fino = Math.min(2, devicePixelRatio * 1.5);
   if (parado > .5 && !fuma) { nitido = true; if (fino > dpr) { renderer.setPixelRatio(fino); } } else if (nitido) { nitido = false; renderer.setPixelRatio(dpr); }
-  renderer.render(mundo.cena, camera); desenhos++;
-  if (!document.hidden && !nitido && parado === 0) { ritmo += (Math.min(.1, bruto) - ritmo) * .04; if (ritmo > .0235 && dpr > DPR_MIN && agora - ajuste > 1500) { dpr = Math.max(DPR_MIN, dpr - .125); ajuste = agora; medir(); } }
+  mundo.espelho.forcar = parado > 0 || nitido; renderer.render(mundo.cena, camera); desenhos++;
+  // abaixo de ~50 quadros por segundo alivia o reflexo e depois a resolução; com folga, tenta devolver. Engasgos isolados não contam
+  if (!document.hidden && !nitido && parado === 0 && bruto < .1 && pronto) { ritmo += (bruto - ritmo) * .04; const E = mundo.espelho; if (ritmo > .0205 && agora - ajuste > 1400 && (dpr > DPR_MIN || E.passo < 2)) { if (E.passo < 2 && mundo.piso.visible) E.passo = 2; else if (dpr > DPR_MIN) { dpr = Math.max(DPR_MIN, dpr - .125); medir(); } if (agora - subiuEm < 8000) tentativas = 9; ajuste = agora; ritmo = .0167; } else if (ritmo < .0176 && agora - ajuste > 7000 && dpr < DPR_MAX && tentativas < 3) { dpr = Math.min(DPR_MAX, dpr + (leve ? .25 : .125)); tentativas++; subiuEm = ajuste = agora; medir(); } }
 }
-let trocas = 0, ultimoDes = 0, assin = 0, parado = 0, nitido = false, desenhos = 0, ritmo = .016, ajuste = 0;
+let trocas = 0, ultimoDes = 0, assin = 0, parado = 0, nitido = false, desenhos = 0, ritmo = .0167, ajuste = 0, subiuEm = -1e9, tentativas = 0, pronto = false;
 function assinatura() { let h = 7; const n = (v) => { h = (Math.imul(h, 31) + Math.round(v * 2e4)) | 0; }; for (const e of camera.matrixWorld.elements) n(e); n(camera.fov); n(cam.d); n(S.u); n(luz.env); n(luz.chave); n(luz.contra); n(mundo.emenda.value); n(mundo.escuro.value); n(luzU.lzP.value.r + luzU.lzP.value.b * 3); n(W); n(H);
   if (letrasAtivas) { for (const m of letrasAtivas.userData.itens) n(m.position.y); n(letrasAtivas.userData.medS.r); n(letrasAtivas.userData.medS.v); }
   for (const g of [daHero, deFora, daLoja, longe]) for (const id in g) { const c = g[id]; if (!c.raiz.visible) continue; const p = c.raiz.position; n(p.x); n(p.z); n(c.raiz.rotation.y); n(c.farol); n(c.dirAtual); n(c.chassi.position.y); n(c.chassi.rotation.x); n(c.re || 0); n(c.molde.tinta.color.r + c.molde.tinta.color.g * 3 + c.molde.tinta.color.b * 7); for (const k in c.moveis) n(c.moveis[k].v); }
@@ -335,7 +340,7 @@ async function enviar(molde) { // manda malhas e texturas para a placa aos pouco
   const lista = Object.values(molde.partes).flat(), vistos = new Set();
   for (let i = 0; i < lista.length; i += 8) { const g = new THREE.Group(); lista.slice(i, i + 8).forEach(([geo, mat]) => { const o = new THREE.Mesh(geo, mat); o.frustumCulled = false; g.add(o); for (const t of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap]) if (t && !vistos.has(t)) { vistos.add(t); renderer.initTexture(t); } }); cenaEnvio.add(g); renderer.setRenderTarget(alvoEnvio); renderer.render(cenaEnvio, camMini); renderer.setRenderTarget(null); g.removeFromParent(); await new Promise((r) => setTimeout(r, 24)); }
 }
-function instalar(id, leveM) { const m = moldes[id]; leveM.sombra = m.sombra; const fundo = fundir(leveM); for (const [g, k, l] of [[daHero, m, leveM], [deFora, fundo], [daLoja, m, leveM], [longe, fundo]]) { const c = (g[id] = new Carro(k, l)); c.raiz.visible = false; mundo.cena.add(c.raiz); if (g === deFora) c.raiz.traverse((o) => o.layers.set(1)); } const i = CARROS.findIndex((c) => c.id === id); $$('#cambio button')[i].disabled = false; filaMini.push([id, $('canvas', cartoes[i].li)]); mundo.criarLetras(CARROS[i]); arrumarFora(); }
+function instalar(id, leveM) { const m = moldes[id]; leveM.sombra = m.sombra; const junto = fundir(leveM), fundo = assar(junto, leve), refl = paraEspelho(leveM), reflF = paraEspelho(junto); for (const [g, k, l] of [[daHero, m, refl], [deFora, fundo], [daLoja, m, refl], [longe, fundo, reflF]]) { const c = (g[id] = new Carro(k, l)); c.raiz.visible = false; mundo.cena.add(c.raiz); if (g === deFora) c.raiz.traverse((o) => o.layers.set(1)); } const i = CARROS.findIndex((c) => c.id === id); $$('#cambio button')[i].disabled = false; filaMini.push([id, $('canvas', cartoes[i].li)]); mundo.criarLetras(CARROS[i]); arrumarFora(); }
 async function intro() { // o carro cruza a tela no escuro e a logo sobe do chão atrás dele
   const c = heroi(), p = pose(c), g = mundo.letrasLogo(), meia = larguraHero() / 2; g.userData.temMed = false; prepararLetras(g); g.userData.base = retrato ? 1.2 : .5; letrasAtivas = g; g.visible = true; g.userData.itens.forEach((m) => (m.userData.s.v = 0));
   coresEstudio({ parede: ['#5a6270'], piso: '#0a0b0e' }); mundo.definirAmbiente(mundo.A, { parede: ['#1a1d23', '#050607'], piso: '#0a0b0e', tex: 'concreto', texF: .8, fita: 0, feixe: 0, refl: .6 }); Object.assign(luz, { env: .3, chave: .15, contra: 2.4 }); S.introEsc = .35; document.documentElement.style.setProperty('--tinta', '#fff');
@@ -347,12 +352,12 @@ async function intro() { // o carro cruza a tela no escuro e a logo sobe do chã
 (async () => {
   try {
     const feito = {}; const passo = (k, v) => { feito[k] = v; const s = Object.values(feito).reduce((a, b) => a + b, 0) / 3; gsap.to('#cargaN', { textContent: Math.round(s * 325), snap: { textContent: 1 }, duration: .5, overwrite: true }); }; passo('a', .15);
-    await document.fonts.load('40px "Krona One"'); medir(); mundo = await criarMundo(renderer, integrada); passo('b', 1); fumaca = new Fumaca(mundo.cena); mundo.definirOrdem(CARROS.map((c) => c.id));
+    await document.fonts.load('40px "Krona One"'); medir(); mundo = await criarMundo(renderer, integrada); passo('b', 1); fumaca = new Fumaca(mundo.cena); mundo.definirOrdem(CARROS.map((c) => c.id)); if (leve) mundo.espelho.passo = 2;
     medir(); rota = roteiro();
     moldes.gallardo = await carregarMolde(CARROS[0]); instalar('gallardo', await carregarMolde(CARROS[0], moldes.gallardo)); passo('c', 1); { const g = heroi().raiz, abre = [mundo.parede, mundo.piso, mundo.letrasLogo(), mundo.criarLetras(CARROS[0]), g, deFora.gallardo.raiz]; await Promise.all(abre.map((o) => renderer.compileAsync(o, camera, mundo.cena))); if (import.meta.env.DEV) window.__compila = performance.now(); }
     antes = performance.now(); renderer.setAnimationLoop((t) => { lenis.raf(t); quadro(performance.now()); }); await new Promise((r) => setTimeout(r, 500)); document.body.classList.remove('carregando'); await intro(); lenis.start(); lenis.resize();
     mundo.montarMapa(); await renderer.compileAsync(mundo.cena, camera);
-    for (const c of CARROS.slice(1)) { try { const m = await carregarMolde(c); await new Promise((r) => setTimeout(r, 60)); const l = await carregarMolde(c, m); await new Promise((r) => setTimeout(r, 60)); await enviar(m); await enviar(l); moldes[c.id] = m; instalar(c.id, l); await renderer.compileAsync(mundo.cena, camera); } catch (e) { console.error('modelo', c.id, e); } }
+    for (const c of CARROS.slice(1)) { try { const m = await carregarMolde(c); await new Promise((r) => setTimeout(r, 60)); const l = await carregarMolde(c, m); await new Promise((r) => setTimeout(r, 60)); await enviar(m); await enviar(l); moldes[c.id] = m; instalar(c.id, l); await renderer.compileAsync(mundo.cena, camera); } catch (e) { console.error('modelo', c.id, e); } } pronto = true;
   } catch (e) { console.error(e); $('#carga p').textContent = 'Não foi possível abrir a cena 3D. Atualize a página ou use um navegador com WebGL 2.'; }
 })();
 if (import.meta.env.DEV) window.__r = { S, lenis, irPara, trocar, abrirFicha, dirigir, teclas, renderer, daLoja, daHero, get mundo() { return mundo; }, get dpr() { return dpr; }, get tl() { return tl; }, get desenhos() { return desenhos; }, get ritmo() { return ritmo; }, luzU, farolU, som, motor, get fumaca() { return fumaca; }, corte, cab, entrarCabine, sairCabine, cameraPista, botoesCabine, get pilota() { return pilota; }, camera, P, cam };
