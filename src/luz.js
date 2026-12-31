@@ -10,10 +10,11 @@ export const luzU = {
   lzC: { value: new THREE.Color('#ff7a1a') }, // linha-guia do túnel
   lzS: { value: new THREE.Vector4(0, 6.4, 0, 0) }, // holofote do showroom: posição e força; só a pintura o enxerga
   lzV: { value: new THREE.Vector2(0, 1) }, // direção oposta à câmera: de lá vem a contraluz do holofote
+  lzR: { value: new THREE.Vector4(0, 1, 0, 0) }, lzW: { value: new THREE.Vector2() }, // na pista: rumo, distância rodada, ligado; posição
   lzH: { value: new THREE.Matrix4() }, // mundo -> palco da hero
 };
 const glsl = /* glsl */`
-uniform vec4 lzK; uniform float lzE; uniform vec3 lzP, lzQ, lzC; uniform mat4 lzH; uniform vec4 lzS; uniform vec2 lzV; varying float vOcl;
+uniform vec4 lzK; uniform float lzE; uniform vec3 lzP, lzQ, lzC; uniform mat4 lzH; uniform vec4 lzS, lzR; uniform vec2 lzV, lzW; varying float vOcl;
 float lzF(float x, float w, float b){ return smoothstep(-w-b,-w+b,x)-smoothstep(w-b,w+b,x); }
 vec3 lzCeu(float y){ y=max(y,0.); vec3 c=mix(vec3(1.,.42,.2),vec3(.42,.2,.38),smoothstep(0.,.12,y)); c=mix(c,vec3(.05,.1,.3),smoothstep(.06,.34,y)); return mix(c,vec3(.01,.025,.09),smoothstep(.25,.8,y)); }
 vec3 lzAmbiente(vec3 p, vec3 r, float a){
@@ -45,10 +46,12 @@ vec3 lzAmbiente(vec3 p, vec3 r, float a){
     vec3 e=vec3(.02,.021,.025)+vec3(.1,.105,.12)*exp(-abs(z)*1.3)+an*vec3(.95,.98,1.05);
     e+=lzC*lzF(h.y-1.02,.1,b)*step(5.,abs(h.x))*2.2;
     c+=e*fl*longe*lzK.y; }
-  if(lzK.z>.001){ vec3 e=mix(vec3(.012,.017,.034),lzCeu(r.y)*.85,sobe);
-    float lx=r.x<0.?-1.:1., t=(8.3*lx-p.x)/(abs(r.x)<1e-3?1e-3*lx:r.x); vec3 h=p+r*t; float b=min(a*t*1.4+.03,2.), z=mod(h.z-300.,16.)-8.;
-    if(t>0.&&t<60.) e+=vec3(.85,.92,1.1)*mix(lzF(z,.35,b),.05,smoothstep(1.4,2.,b))*lzF(h.y-1.2,1.3,b)*5.*step(300.,h.z)*step(h.z,408.);
-    if(r.z>.02&&p.z<439.){ float tz=(440.-p.z)/r.z; vec3 g=p+r*tz; float bz=min(a*tz+.3,6.); e+=vec3(1.,.55,.27)*lzF(g.y-3.6,3.4,bz)*lzF(g.x,30.,bz+1.)*.75; }
+  if(lzK.z>.001){ vec3 e=mix(vec3(.012,.017,.034),lzCeu(r.y)*.85,sobe); vec3 p0=p, r0=r; float mp=lzR.w, cid=smoothstep(-10.,-50.,lzW.x)*mp;
+    if(mp>.5){ vec2 q=p.xz-lzW, f=lzR.xy, l=vec2(f.y,-f.x); p=vec3(dot(q,l),p.y,dot(q,f)+lzR.z); r=vec3(dot(r.xz,l),r.y,dot(r.xz,f)); }
+    float lx=r.x<0.?-1.:1., t=(8.3*lx-p.x)/(abs(r.x)<1e-3?1e-3*lx:r.x); vec3 h=p+r*t; float b=min(a*t*1.4+.03,2.), pas=mix(16.,30.,mp), z=mod(h.z-300.*(1.-mp),pas)-pas*.5;
+    if(t>0.&&t<60.) e+=vec3(.85,.92,1.1)*mix(lzF(z,.35,b),.05,smoothstep(1.4,2.,b))*lzF(h.y-1.2,1.3,b)*5.*mix(step(300.,h.z)*step(h.z,408.),.85,mp);
+    if(cid>.01&&t>0.){ float t2=(15.*lx-p.x)/(abs(r.x)<1e-3?1e-3*lx:r.x); vec3 k=p+r*t2; float b2=min(a*t2*1.4+.06,3.), alt=9.+7.*fract(sin(floor(k.z/30.)*12.9)*437.); float pr=lzF(k.y-alt*.5,alt*.5,b2+.3)*step(t2,90.); vec2 jq=vec2(k.z/3.,k.y/3.4), ji=floor(jq); float on=step(.6,fract(sin(dot(ji,vec2(12.9,78.2)))*437.5)); vec2 jf=abs(fract(jq)-.5); float jn=mix(on*step(jf.x,.32)*step(jf.y,.3),.16,smoothstep(.5,1.8,b2)); e=mix(e,vec3(.018,.02,.035)+vec3(1.,.62,.32)*jn*.9*step(4.,k.y)+vec3(.75,.55,.4)*lzF(k.y-2.,1.3,b2)*.55,pr*cid); }
+    p=p0; r=r0; if(r.z>.02&&p.z<439.){ float tz=(440.-p.z)/r.z; vec3 g=p+r*tz; float bz=min(a*tz+.3,6.); e+=vec3(1.,.55,.27)*lzF(g.y-3.6,3.4,bz)*lzF(g.x,30.,bz+1.)*.75; }
     c+=e*lzK.z; }
   if(lzK.w>.001){ vec3 e=mix(vec3(.13,.11,.09),vec3(.05,.039,.03),sobe); vec2 dh=normalize(r.xz+1e-4);
     float t=26./max(length(r.xz),.08), y=p.y+r.y*t; float par=lzF(y-3.6,3.6,a*t+.25);
@@ -106,5 +109,5 @@ export const farolGLSL = `uniform vec3 fqP,fqM;uniform vec2 fqD;uniform float fq
 vec3 farolChao(vec3 w){ if(fqI+fqT<.004)return vec3(0.); vec2 d=w.xz-fqP.xz; float f=dot(d,fqD)-fqM.y, s=dot(d,vec2(fqD.y,-fqD.x)); vec3 c=vec3(0.);
   if(f>0.&&fqI>.004){ float q=0.; for(int i=0;i<2;i++){ float x=(s+(i==0?fqM.x:-fqM.x))/(f+.55); q+=exp(-x*x*3.6)*.5*smoothstep(.15,2.2,f)/(1.+f*f*.028)+exp(-x*x*26.)*1.15*smoothstep(1.6,8.,f)/(1.+f*f*.0045); }
     q*=1.-smoothstep(30.,62.,f); q*=1.-smoothstep(fqM.z*.8,fqM.z+.12+f*.012,w.y); c+=vec3(1.,.95,.86)*q*fqI; }
-  float t=dot(d,fqD)+fqM.y; if(t<.4&&fqT>.004){ float a=min(t,0.); c+=vec3(1.,.035,.012)*fqT*.34*exp(-a*a*.32-s*s*.42)*smoothstep(.4,-.15,t)*(1.-smoothstep(.5,1.6,w.y)); }
+  float t=dot(d,fqD)+fqM.y; if(t<.4&&fqT>.004){ float a=min(t,0.); c+=vec3(1.,.035,.012)*fqT*.2*exp(-a*a*.32-s*s*.42)*smoothstep(.4,-.15,t)*(1.-smoothstep(.5,1.6,w.y)); }
   return c; }`;

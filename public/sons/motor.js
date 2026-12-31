@@ -21,7 +21,7 @@ class Voz {
       const dr = 1 + c * (1.1 + g); s = Math.tanh(s * dr * 1.5) / Math.pow(dr, .72) / 1.5;
       const fc = 3200 + 3000 * g + c * 12500, a = 1 - Math.exp(-6.2832 * Math.min(fc, sr * .42) / sr); this.lp += (s - this.lp) * a; s = this.lp;
       // admissão: ruído grave que pulsa com as explosões
-      this.n1 += (w - this.n1) * .09; this.n2 += (this.n1 - this.n2) * .02; s += (this.n1 - this.n2) * .05 * c * g * (1 - .6 * fase);
+      this.n1 += (w - this.n1) * .09; this.n2 += (this.n1 - this.n2) * .02; s += (this.n1 - this.n2) * .05 * (this.ar ?? 1) * c * g * (1 - .6 * fase);
       // turbina e alívio
       if (T) { const alvoT = c * Math.min(1, Math.max(0, (g - .22) * 2.1)); this.turbo += (alvoT - this.turbo) * (alvoT > this.turbo ? 3.2 : 9) / sr; this.fT += (2600 + 6800 * this.turbo) / sr; if (this.fT > 1) this.fT -= 1; s += Math.sin(this.fT * 6.2832) * .0018 * T * this.turbo * this.turbo; this.sopro *= 1 - 5.5 / sr; this.n3 += (w - this.n3) * .3; s += (this.n3 - this.n1) * .04 * T * this.sopro; }
       // estouros no escape: gravações reais; a hora e a força vêm da troca de marcha e do alívio do pedal

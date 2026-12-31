@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/src/estilo.css">
 </head>
 <body class="carregando">
-<div id="carga" role="status" aria-live="polite"><svg viewBox="0 0 14 6" aria-hidden="true"><path d="M0 6h9l1-1.35H1zM3.9 4.05h4.9l1-1.35H4.9zM7.3 2.1h1.6l1-1.35H8.3z"/></svg><p><b id="cargaN">0</b> km/h</p></div>
+<div id="carga" role="status" aria-live="polite"><div class="sinal"><svg viewBox="0 .75 10 5.25" aria-hidden="true"><path d="M0 6h9l1-1.35H1zM3.9 4.05h4.9l1-1.35H4.9zM7.3 2.1h1.6l1-1.35H8.3z"/></svg><span><span><svg viewBox="0 .75 10 5.25" aria-hidden="true"><path d="M0 6h9l1-1.35H1zM3.9 4.05h4.9l1-1.35H4.9zM7.3 2.1h1.6l1-1.35H8.3z"/></svg></span></span></div><i></i><p>Preparando o showroom</p></div>
 <canvas id="gl" aria-hidden="true"></canvas>
 
 <header id="topo">
@@ -27,7 +27,7 @@
       <button class="seta dir" aria-label="Próximo carro"><svg viewBox="0 0 12 22"><path d="m1 1 10 10L1 21"/></svg></button>
       <div class="pe">
         <div class="quem" aria-live="polite"><h2 id="hNome"></h2><p id="hFrase"></p></div>
-        <div id="cambio" role="group" aria-label="Escolha o carro pela marcha"><svg viewBox="0 0 120 86" aria-hidden="true"><path d="M20 16v54M60 16v54M100 16v54M20 43h80"/><circle id="bola" cx="20" cy="43" r="8"/></svg></div>
+        <div id="cambio" role="group" aria-label="Escolha o carro pela marcha"><svg viewBox="0 0 160 86" aria-hidden="true"><path d="M20 16v54M60 16v54M100 16v54M140 16v27M20 43h120"/><circle id="bola" cx="20" cy="43" r="8"/></svg></div>
         <dl id="hSpecs"></dl>
       </div>
     </div>
