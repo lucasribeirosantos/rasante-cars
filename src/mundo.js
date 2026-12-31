@@ -6,6 +6,7 @@ import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { texBrilho } from './carro.js';
+import { criarMapa } from './mapa.js';
 import { iluminar, luzU, farolU, farolGLSL } from './luz.js';
 
 export const Z = { saida: 300, predio: 440, vaga: 421, fundo: 486, centro: 464 };
@@ -126,13 +127,13 @@ export async function criarMundo(renderer, leve) {
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` })); ceu.position.z = 380; fora.add(ceu);
-  asfalto.repeat.set(60, 60); const chaoFora = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshStandardMaterial({ map: asfalto, color: '#3b5fae', roughness: .85, envMapIntensity: .8 })); chaoFora.material.onBeforeCompile = (s) => { Object.assign(s.uniforms, farolU); s.vertexShader = 'varying vec3 vWf;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWf=(modelMatrix*vec4(position,1.)).xyz;'); s.fragmentShader = 'varying vec3 vWf;\n' + farolGLSL + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight+=farolChao(vWf)*(diffuseColor.rgb*5.5+.05);\n#include <opaque_fragment>'); }; chaoFora.rotation.x = -Math.PI / 2; chaoFora.position.set(0, -.02, 380); fora.add(chaoFora);
+  asfalto.repeat.set(60, 60); const matChao = (map, color) => { const m = new THREE.MeshStandardMaterial({ map, color, roughness: .85, envMapIntensity: .8 }); m.onBeforeCompile = (s) => { Object.assign(s.uniforms, farolU); s.vertexShader = 'varying vec3 vWf;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWf=(modelMatrix*vec4(position,1.)).xyz;'); s.fragmentShader = 'varying vec3 vWf;\n' + farolGLSL + '\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight+=farolChao(vWf)*(diffuseColor.rgb*5.5+.05);\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'chao'; return m; }; const chaoFora = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), matChao(asfalto, '#3b5fae')); chaoFora.rotation.x = -Math.PI / 2; chaoFora.position.set(0, -.02, 380); fora.add(chaoFora);
   const linhaM = new THREE.MeshBasicMaterial({ color: '#dfe8ff' }); const linha = (w, l, x, z, m = linhaM) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, l), m); o.rotation.x = -Math.PI / 2; o.position.set(x, .005, z); fora.add(o); return o; };
   linha(.14, 116, 5, 358); linha(.14, 116, -5, 358); for (let z = 304; z < 410; z += 8) linha(.12, 3.4, 0, z);
   const vagas = [6.6, 10.4, 14.2, -6.6, -10.4, -14.2]; for (const x of [4.7, 8.5, 12.3, 16.1]) for (const s of [1, -1]) linha(.1, 5.6, x * s, Z.vaga + 1);
   // postes em V com poça de luz
   const matPoste = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.3, 2.6) }), poca = new THREE.MeshBasicMaterial({ map: texBrilho, color: '#8fb4ff', transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending });
-  for (let z = 308; z <= 404; z += 16) for (const s of [1, -1]) { for (const k of [1, -1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.09, 2.6, .16), matPoste); b.position.set(s * (8.4), 1.15, z + k * .02); b.rotation.set(k * .42, 0, s * .22); b.position.z += k * .55; fora.add(b); } const p = linha(10, 10, s * 8.2, z, poca); p.position.y = .012; }
+  const postes = new THREE.Group(); fora.add(postes); for (let z = 308; z <= 404; z += 16) for (const s of [1, -1]) { for (const k of [1, -1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.09, 2.6, .16), matPoste); b.position.set(s * (8.4), 1.15, z + k * .02); b.rotation.set(k * .42, 0, s * .22); b.position.z += k * .55; postes.add(b); } const p = linha(10, 10, s * 8.2, z, poca); p.position.y = .012; postes.add(p); }
   // prédio
   const W = 62, Hh = 7.2, zP = Z.predio, prof = Z.fundo - zP; const escuroM = new THREE.MeshStandardMaterial({ color: '#0c0e12', roughness: .55, metalness: .3 });
   const caixa = (w, h, d, x, y, z, m = escuroM, pai = fora) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); pai.add(o); return o; };
@@ -174,5 +175,8 @@ export async function criarMundo(renderer, leve) {
   const arrumarSalao = (vertical) => lugares.forEach((l, i) => { [l.x, l.z, l.yaw] = (vertical ? altos : largos)[i]; if (l.anel) { l.anel.position.set(l.x, .02, l.z); l.anel.scale.setScalar(vertical ? .72 : 1); } });
 
   const facho = new THREE.Mesh(new THREE.CylinderGeometry(.5, 3.3, 6.6, 64, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { lzS: luzU.lzS }, vertexShader: 'varying float y,b;void main(){y=uv.y;vec4 p=modelViewMatrix*vec4(position,1.);vec3 n=normalize(normalMatrix*normal);b=abs(dot(n,normalize(p.xyz)));gl_Position=projectionMatrix*p;}', fragmentShader: 'varying float y,b;uniform vec4 lzS;void main(){float a=pow(b,2.2)*smoothstep(0.,1.,y)*(.25+y)*.16*lzS.w;gl_FragColor=vec4(vec3(1.,.95,.86)*a,a);}' })); facho.layers.set(1); facho.renderOrder = 7; facho.visible = false; cena.add(facho);
-  return { facho, cena, hero, A, B, emenda, escuro, corEmenda, definirAmbiente, luzDe, criarLetras, letrasLogo, letras, definirOrdem, parede, piso, pisoU, pisoTam, tunel, luzTunel, passoTunel, corGuia, fora, loja, giratorio, lugares, arrumarSalao, vagas, chave, contra, env: { envHangar } };
+  // no test drive entra o mapa grande; na jornada do scroll fica o cenário curto
+  let mapa = null; const montarMapa = () => (mapa ||= criarMapa({ cena, matChao, Z, asfalto: (n) => { const t = asfalto.clone(); t.repeat.set(n, n); return t; } }));
+  const modoMapa = (on) => { if (on) montarMapa(); if (mapa) mapa.grupo.visible = on; chaoFora.visible = postes.visible = !on; ceu.scale.setScalar(on ? 4.6 : 1); if (!on) ceu.position.set(0, 0, 380); };
+  return { montarMapa, modoMapa, ceu, get mapa() { return mapa; }, facho, cena, hero, A, B, emenda, escuro, corEmenda, definirAmbiente, luzDe, criarLetras, letrasLogo, letras, definirOrdem, parede, piso, pisoU, pisoTam, tunel, luzTunel, passoTunel, corGuia, fora, loja, giratorio, lugares, arrumarSalao, vagas, chave, contra, env: { envHangar } };
 }

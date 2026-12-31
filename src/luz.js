@@ -47,8 +47,8 @@ vec3 lzAmbiente(vec3 p, vec3 r, float a){
     c+=e*fl*longe*lzK.y; }
   if(lzK.z>.001){ vec3 e=mix(vec3(.012,.017,.034),lzCeu(r.y)*.85,sobe);
     float lx=r.x<0.?-1.:1., t=(8.3*lx-p.x)/(abs(r.x)<1e-3?1e-3*lx:r.x); vec3 h=p+r*t; float b=min(a*t*1.4+.03,2.), z=mod(h.z-300.,16.)-8.;
-    if(t<60.) e+=vec3(.85,.92,1.1)*mix(lzF(z,.35,b),.05,smoothstep(1.4,2.,b))*lzF(h.y-1.2,1.3,b)*5.*step(300.,h.z)*step(h.z,408.);
-    if(r.z>.02){ float tz=(440.-p.z)/r.z; vec3 g=p+r*tz; float bz=min(a*tz+.3,6.); e+=vec3(1.,.55,.27)*lzF(g.y-3.6,3.4,bz)*lzF(g.x,30.,bz+1.)*.75; }
+    if(t>0.&&t<60.) e+=vec3(.85,.92,1.1)*mix(lzF(z,.35,b),.05,smoothstep(1.4,2.,b))*lzF(h.y-1.2,1.3,b)*5.*step(300.,h.z)*step(h.z,408.);
+    if(r.z>.02&&p.z<439.){ float tz=(440.-p.z)/r.z; vec3 g=p+r*tz; float bz=min(a*tz+.3,6.); e+=vec3(1.,.55,.27)*lzF(g.y-3.6,3.4,bz)*lzF(g.x,30.,bz+1.)*.75; }
     c+=e*lzK.z; }
   if(lzK.w>.001){ vec3 e=mix(vec3(.13,.11,.09),vec3(.05,.039,.03),sobe); vec2 dh=normalize(r.xz+1e-4);
     float t=26./max(length(r.xz),.08), y=p.y+r.y*t; float par=lzF(y-3.6,3.6,a*t+.25);

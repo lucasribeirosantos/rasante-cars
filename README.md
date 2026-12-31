@@ -1,6 +1,6 @@
 # Rasante
 
-Concessionária fictícia em 3D para portfólio. Three.js, GSAP, Lenis e Vite.
+Concessionária fictícia em 3D para portfólio. No ar em https://rasante-cars.vercel.app Three.js, GSAP, Lenis e Vite.
 
 ```
 npm install
@@ -11,6 +11,7 @@ npm run build    # gera dist/
 - `src/dados.js`: carros, preços, cores e o cenário de cada um na hero
 - `src/carro.js`: carrega o modelo, separa rodas e portas e calcula a física
 - `src/mundo.js`: hero, túnel, estrada, prédio e showroom
+- `src/mapa.js`: mapa do test drive (cidade, anel, circuito e praça de drift) e colisões
 - `src/main.js`: troca de carros, roteiro de câmera do scroll, ficha e test drive
 - `src/luz.js`: reflexo calculado por pixel em cada cenário e luz dos faróis no chão
 - `src/som.js` e `public/sons/motor.js`: giro, marchas, partida gravada de cada carro (`partida_*.mp3`) e rajadas de estouros do escape (`estouros.mp3`), só no showroom e na pista; as gravações de `public/sons` tocam em laços por faixa de giro (`src/bancos.js`)
