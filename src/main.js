@@ -1,8 +1,9 @@
+import './versao.js';
 import * as THREE from 'three';
 import gsap from 'gsap';
 import Lenis from 'lenis';
 import { CARROS, brl } from './dados.js';
-import { assar, paraEspelho, opcoes, carregarMolde, Carro, fundir } from './carro.js';
+import { assar, paraEspelho, opcoes, adiantar, carregarMolde, Carro, fundir } from './carro.js';
 import { criarMundo, YAW_POUSO, Z } from './mundo.js';
 import { TRACOS, CENTRO } from './mapa.js';
 import { luzU, farolU } from './luz.js';
@@ -370,10 +371,10 @@ async function intro() { // o carro cruza a tela no escuro e a logo sobe do chã
 (async () => {
   try {
     const passo = (v) => $('#carga').style.setProperty('--p', v); requestAnimationFrame(() => passo(.18));
-    await document.fonts.load('40px "Krona One"'); medir(); mundo = await criarMundo(renderer, integrada); passo(.55); fumaca = new Fumaca(mundo.cena); mundo.definirOrdem(CARROS.map((c) => c.id)); if (leve) mundo.espelho.passo = 2;
+    adiantar(CARROS[0]); await document.fonts.load('40px "Krona One"'); medir(); mundo = await criarMundo(renderer, integrada); passo(.55); fumaca = new Fumaca(mundo.cena); mundo.definirOrdem(CARROS.map((c) => c.id)); if (leve) mundo.espelho.passo = 2;
     medir(); rota = roteiro();
-    moldes.gallardo = await carregarMolde(CARROS[0]); instalar('gallardo', await carregarMolde(CARROS[0], moldes.gallardo)); passo(.86); { const g = heroi().raiz, abre = [mundo.parede, mundo.piso, mundo.letrasLogo(), mundo.criarLetras(CARROS[0]), g, deFora.gallardo.raiz]; await Promise.all(abre.map((o) => renderer.compileAsync(o, camera, mundo.cena))); if (import.meta.env.DEV) window.__compila = performance.now(); }
-    antes = performance.now(); renderer.setAnimationLoop((t) => { lenis.raf(t); quadro(performance.now()); }); passo(1); await new Promise((r) => setTimeout(r, 950)); sairDaCarga(); await intro(); lenis.start(); lenis.resize();
+    moldes.gallardo = await carregarMolde(CARROS[0]); instalar('gallardo', await carregarMolde(CARROS[0], moldes.gallardo)); mundo.buscarResto(); passo(.86); { const g = heroi().raiz, abre = [mundo.parede, mundo.piso, mundo.letrasLogo(), mundo.criarLetras(CARROS[0]), g, deFora.gallardo.raiz]; await Promise.all(abre.map((o) => renderer.compileAsync(o, camera, mundo.cena))); if (import.meta.env.DEV) window.__compila = performance.now(); }
+    antes = performance.now(); renderer.setAnimationLoop((t) => { lenis.raf(t); quadro(performance.now()); }); passo(1); await new Promise((r) => setTimeout(r, 650)); sairDaCarga(); await intro(); lenis.start(); lenis.resize();
     mundo.montarMapa(); await renderer.compileAsync(mundo.cena, camera);
     for (const c of CARROS.slice(1)) { try { const m = await carregarMolde(c); await new Promise((r) => setTimeout(r, 60)); const l = await carregarMolde(c, m); await new Promise((r) => setTimeout(r, 60)); await enviar(m); await enviar(l); moldes[c.id] = m; instalar(c.id, l); await renderer.compileAsync(mundo.cena, camera); } catch (e) { console.error('modelo', c.id, e); } } pronto = true;
   } catch (e) { console.error(e); $('#carga')?.classList.add('erro'); if ($('#carga p')) $('#carga p').textContent = 'Não foi possível abrir a cena 3D. Atualize a página ou use um navegador com WebGL 2.'; }

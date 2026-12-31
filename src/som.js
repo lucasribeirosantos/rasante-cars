@@ -1,6 +1,7 @@
 /* Som e giro dos motores. As gravações reais (CC BY 3.0, autores nos créditos) foram cortadas em laços por
    faixa de giro e tocam no processador public/sons/motor.js. O giro nasce aqui: inércia do motor em ponto
    morto, marchas reais em movimento, corte no limite e estouros no escape nas trocas dos esportivos. */
+import { url } from './versao.js';
 import { BANCOS, ESTOUROS, PARTIDAS } from './bancos.js';
 // vol e agudo: correção de gravações mais altas ou chiadas que as outras
 // marchas: velocidade em km/h no giro máximo; estalo 0 = carro que não estoura no escape
@@ -49,7 +50,7 @@ export class Som {
   async alternar(id) { if (!this.ctx) await (this.pronto ||= this.montar().catch((e) => { this.pronto = this.ctx = null; throw e; })); await this.ctx.resume(); this.ligado = !this.ligado; this.mestre.gain.setTargetAtTime(this.ligado ? 1 : 0, this.ctx.currentTime, .12); if (this.ligado) await this.usar(id); return this.ligado; }
   regular(v) { this.volume = v; if (this.ctx && this.saida) this.saida.gain.setTargetAtTime(v * v, this.ctx.currentTime, .03); } // ao quadrado: o ouvido percebe como linear
   async montar() {
-    const c = (this.ctx = new AudioContext({ sampleRate: 48000 })); await c.audioWorklet.addModule('/sons/motor.js');
+    const c = (this.ctx = new AudioContext({ sampleRate: 48000 })); await c.audioWorklet.addModule(url('/sons/motor.js'));
     this.mestre = c.createGain(); this.mestre.gain.value = 0; const lim = c.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 4; lim.ratio.value = 12; lim.attack.value = .002; lim.release.value = .12; this.saida = c.createGain(); this.saida.gain.value = this.volume ** 2; this.mestre.connect(lim).connect(this.saida).connect(c.destination);
     this.no = new AudioWorkletNode(c, 'motor', { numberOfInputs: 0, outputChannelCount: [1] }); this.vol = c.createGain(); this.vol.gain.value = 1.7; this.no.connect(this.vol); this.pcm('estouros').then((b) => this.no.port.postMessage({ estouros: { pcm: b.pcm, fortes: ESTOUROS.avulsos, lugares: ESTOUROS.lugares.map(([a, n]) => [a + b.zero, n]) } })).catch(console.error);
     // fora: som direto e o retorno curto das paredes. Dentro da cabine: agudos barrados pelo vidro e grave da carroceria
@@ -59,7 +60,7 @@ export class Som {
     const buf = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const r = c.createBufferSource(); r.buffer = buf; r.loop = true; this.vento = c.createGain(); this.vento.gain.value = 0; const fb = c.createBiquadFilter(); fb.type = 'lowpass'; fb.frequency.value = 480; r.connect(fb).connect(this.vento).connect(this.mestre); r.start();
   }
   pcm(id) { return this.carregar(id); }
-  carregar(id) { return (this.bufs[id] ||= fetch(`/sons/${id}.mp3`).then((r) => { if (!r.ok) throw Error('som ' + r.status); return r.arrayBuffer(); }).then((b) => this.ctx.decodeAudioData(b)).then((b) => { // o pulso no começo do arquivo marca o ponto zero (cada navegador corta o MP3 num lugar); o ronco começa depois de 5000 e não pode entrar na busca
+  carregar(id) { return (this.bufs[id] ||= fetch(url(`/sons/${id}.mp3`)).then((r) => { if (!r.ok) throw Error('som ' + r.status); return r.arrayBuffer(); }).then((b) => this.ctx.decodeAudioData(b)).then((b) => { // o pulso no começo do arquivo marca o ponto zero (cada navegador corta o MP3 num lugar); o ronco começa depois de 5000 e não pode entrar na busca
     const d = b.getChannelData(0); let k = 0, m = 0; for (let i = 0; i < 5000; i++) if (Math.abs(d[i]) > m) { m = Math.abs(d[i]); k = i; } const zero = k - 2400; return { pcm: d.slice(), zero }; }).catch((e) => { delete this.bufs[id]; throw e; })); }
   async usar(id) { if (!this.ctx || this.id === id) return; this.id = id; let b; try { b = await this.carregar(id); } catch (e) { console.error(e); this.id = null; return; } if (this.id !== id) return; const m = MOTOR[id];
     this.no.port.postMessage({ banco: { pcm: b.pcm, bancos: BANCOS[id].map(([a, ...r]) => [a + b.zero, ...r]), cil: m.cil, lenta: m.lenta, red: m.red, tubo: m.tubo, tom: m.tom || 1, vol: m.vol, agudo: m.agudo, ar: m.ar, rpm: m.lenta } }); }

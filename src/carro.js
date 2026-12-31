@@ -66,9 +66,11 @@ const cor1 = (...c) => { const t = new THREE.DataTexture(new Uint8Array(c), 1, 1
 /* ---------- molde: modelo tratado, com geometria e materiais compartilhados ---------- */
 export const opcoes = { maxTex: 0 }; // no celular, texturas dos carros até 512 px
 const menor = (t) => { const M = opcoes.maxTex, i = t?.image; if (!M || !i || !(i.width > M || i.height > M) || t.source.reduzida) return t; const k = M / Math.max(i.width, i.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.width * k)); c.height = Math.max(1, Math.round(i.height * k)); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); t.source.data = c; t.source.reduzida = true; t.source.needsUpdate = t.needsUpdate = true; i.close?.(); return t; };
+const pedidos = {}, pegar = (n) => (pedidos[n] ||= loader.loadAsync(`/models/${n}.glb`)); // o arquivo pode ser pedido antes da hora de montar
+export const adiantar = (cfg) => { pegar(cfg.arquivo).catch(() => {}); pegar(cfg.arquivo + '_lod').catch(() => {}); };
 export async function carregarMolde(cfg, alta = null) { await MeshoptSimplifier.ready; // com `alta`, carrega a versão leve usando a mesma tinta
-  const [gltf, sombraTex] = await Promise.all([loader.loadAsync(`/models/${cfg.arquivo}${alta ? '_lod' : ''}.glb`), alta ? null : texLoader.loadAsync(`/sombras/${cfg.id}.webp`)]);
-  const raiz = gltf.scene; raiz.updateMatrixWorld(true);
+  const [gltf, sombraTex] = await Promise.all([pegar(cfg.arquivo + (alta ? '_lod' : '')), alta ? null : texLoader.loadAsync(`/sombras/${cfg.id}.webp`)]);
+  delete pedidos[cfg.arquivo + (alta ? '_lod' : '')]; const raiz = gltf.scene; raiz.updateMatrixWorld(true);
   const pecas = [], soltas = [];
   raiz.traverse((m) => { if (!m.isMesh) return; let c = '', o = m; while (o && o !== raiz) { c = o.name + (c ? '/' + c : ''); o = o.parent; }
     const caminho = c + '#' + (m.material.name || ''); if (cfg.descartar?.test(caminho)) return; pecas.push({ m, caminho, mat: m.material }); });
@@ -215,9 +217,9 @@ export class Carro { // com `leve`: a câmera vê a malha completa (camada 1) e 
     for (const q in this.rodas) { const w = this.rodas[q]; w.gir.rotation.x += d / w.raio; if (q[0] === 'F') w.dir.rotation.y = this.dirAtual; }
     for (const n in this.moveis) { const m = this.moveis[n], g = m.g; m.v += (m.alvo - m.v) * Math.min(1, dt * 4.2); g.rotation[m.def.eixo] = m.v * m.def.ang; }
     this.farol += (this.farolAlvo - this.farol) * Math.min(1, dt * 7);
-    this.brF.forEach((s, i) => { const l = (i ? -1 : 1) * (this.ladoF || 0); s.material.depthTest = l < .12; s.material.opacity = (l < -.5 ? .5 : 1) * Math.min(1, this.farol) * .62 * (this.visF ?? 1); s.visible = s.material.opacity > .01; });
-    const freia = this.freio ?? THREE.MathUtils.clamp(-this.ac / 14, 0, 1), veloz = this.freio === undefined ? 0 : THREE.MathUtils.smoothstep(Math.abs(v), 17, 52); this.re = Math.max(this.farol * .35, freia); this.brT.forEach((s) => { s.material.opacity = Math.min(1, this.re * .4 + veloz * .5) * (this.visT ?? 1); s.scale.setScalar(.5 + veloz * 1.1 + freia * .25); s.visible = s.material.opacity > .01; });
+    this.brF.forEach((s, i) => { const l = (i ? -1 : 1) * (this.ladoF || 0); s.material.depthTest = l < .12; s.material.opacity = (l < -.5 ? .5 : 1) * Math.min(1, this.farol) * (.62 - .34 * Math.min(1, Math.abs(v) / 8)) * (this.visF ?? 1); s.visible = s.material.opacity > .01; });
+    const freia = this.freio ?? THREE.MathUtils.clamp(-this.ac / 14, 0, 1), veloz = this.freio === undefined ? 0 : THREE.MathUtils.smoothstep(Math.abs(v), 17, 52); this.re = Math.max(this.farol * .35, freia); this.brT.forEach((s) => { s.material.opacity = Math.min(1, this.re * .4 + veloz * .06) * (this.visT ?? 1); s.scale.setScalar(.5 + freia * .12); s.visible = s.material.opacity > .01; });
     for (const m of this.molde.farois) m.emissiveIntensity = this.farol * (this.cfg.led ?? (this.cfg.id === 'corvette' || !this.molde.lamp?.length ? 1.6 : .22)); for (const o of this.lamp) { o.visible = this.farol > .02; o.material.opacity = Math.min(1, this.farol) * (.7 + .3 * Math.sqrt(this.visF ?? 1)); o.material.color.set(this.cfg.corFarol || '#fff').multiplyScalar(1 + this.farol * 1.3); } for (const m of this.molde.lanternas) m.emissiveIntensity = (.12 + this.re * 2.2) * (this.cfg.forcaT || 1); // a própria lente acende
-    const comp = this.freio === undefined ? THREE.MathUtils.clamp((Math.abs(v) - 9) * .28, 0, 9) : 0; this.rastros.forEach((o) => { o.visible = comp > .05; o.scale.x = comp || .01; o.material.opacity = Math.min(.34, comp * .12); });
+    const comp = this.freio === undefined ? THREE.MathUtils.clamp((Math.abs(v) - 9) * .1, 0, 2.6) : 0; this.rastros.forEach((o) => { o.visible = comp > .05; o.scale.x = comp || .01; o.material.opacity = Math.min(.045, comp * .02); });
   }
 }

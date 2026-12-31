@@ -2,6 +2,7 @@
    vidros laterais e as peças vizinhas. Com isso a luz de fora entra pelas janelas de verdade e as luzes
    internas (teto, piso, painel) somam por cima. Os relógios são desenhados a partir do motor simulado. */
 import * as THREE from 'three';
+import { url } from './versao.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MOTOR } from './som.js';
@@ -67,7 +68,7 @@ export function forrar(mat, tipo) {
 }
 // campo de distâncias por cabine: [canto, tamanho em células, fatias por linha]; células de 1,65 cm
 const CAMPO = {"p208":[[-0.9609,0.28,-1.32],[117,72,148],10],"gallardo":[[-1.0144,0.104,-1.32],[123,64,180],10],"m4":[[-0.9525,0.1237,-1.32],[116,75,219],12],"p930":[[-0.6898,0.1933,-1.32],[95,64,203],12],"corvette":[[-0.9995,0.1082,-1.32],[121,68,185],11],"c4s":[[-0.8101,0.1407,-1.32],[100,67,215],13],"raptor":[[-1.0581,0.4437,-1.32],[129,111,241],15]};
-async function campo(id) { const [min, [x, y, z], col] = CAMPO[id], i = new Image(); i.src = `/cabines/${id}.webp`; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); const p = g.getImageData(0, 0, c.width, c.height).data, d = new Uint8Array(x * y * z);
+async function campo(id) { const [min, [x, y, z], col] = CAMPO[id], i = new Image(); i.src = url(`/cabines/${id}.webp`); await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); const p = g.getImageData(0, 0, c.width, c.height).data, d = new Uint8Array(x * y * z);
   for (let k = 0, o = 0; k < z; k++) for (let j = 0; j < y; j++) { let e = ((((k / col) | 0) * y + j) * c.width + (k % col) * x) * 4; for (let n = 0; n < x; n++, e += 4) d[o++] = p[e]; }
   const t = new THREE.Data3DTexture(d, x, y, z); t.format = THREE.RedFormat; t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return { t, min: V3(min), k: new THREE.Vector3(1 / (x * .0165), 1 / (y * .0165), 1 / (z * .0165)) }; }
 const BASE = { brilho: ['#07080a', 0, .1] };
@@ -156,7 +157,7 @@ async function montar(id, cfg, tinta) {
   // o que está fora do alcance dos olhos fecha em preto, para nenhum vão mostrar o piso da loja
   const e = C.olho, vz = volante.position.z, by = e[1] - .52, cuba = new THREE.Mesh(new THREE.BoxGeometry(1.72, by - .02, vz + 2.4), new THREE.MeshBasicMaterial({ color: '#020203', side: THREE.BackSide })); cuba.position.set(0, (by + .02) / 2, (vz + 1.1 - 1.3) / 2); raiz.add(cuba);
   const giro = new THREE.Group(); while (volante.children.length) giro.add(volante.children[0]); volante.add(giro);
-  if (C.logo) { const t = (texLogos[C.logo[0]] ||= Object.assign(new THREE.TextureLoader().load(`/logos/${C.logo[0]}.png`, (t) => { const k = t.image.width / t.image.height; logo.scale.set(k > 1 ? 1 : k, k > 1 ? 1 / k : 1, 1); }), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })); const logo = new THREE.Mesh(luz1(new THREE.PlaneGeometry(C.logo[1] * 1.5, C.logo[1] * 1.5)), forrar(new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: .35, metalness: .2, depthWrite: false }), 'logo')); // encosta no cubo do volante
+  if (C.logo) { const t = (texLogos[C.logo[0]] ||= Object.assign(new THREE.TextureLoader().load(`/logos/${C.logo[0]}.webp`, (t) => { const k = t.image.width / t.image.height; logo.scale.set(k > 1 ? 1 : k, k > 1 ? 1 / k : 1, 1); }), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 })); const logo = new THREE.Mesh(luz1(new THREE.PlaneGeometry(C.logo[1] * 1.5, C.logo[1] * 1.5)), forrar(new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: .35, metalness: .2, depthWrite: false }), 'logo')); // encosta no cubo do volante
     const ly = C.logo[2] || 0, r = new THREE.Raycaster(new THREE.Vector3(0, ly, 1), new THREE.Vector3(0, 0, -1)); raiz.updateMatrixWorld(true); r.ray.applyMatrix4(volante.matrixWorld); const h = r.intersectObject(giro, true)[0]; logo.position.y = ly; logo.position.z = h ? volante.worldToLocal(h.point.clone()).z + .003 : .03; logo.renderOrder = 3; giro.add(logo); }
   // o modelo do 930 vem sem o vidro dos retrovisores de fora
   if (C.vidro) for (const s of [1, -1]) { const [p, w, h, n] = C.vidro, r = .018, f = new THREE.Shape(); f.moveTo(-w / 2 + r, -h / 2); f.lineTo(w / 2 - r, -h / 2); f.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r); f.lineTo(w / 2, h / 2 - r); f.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2); f.lineTo(-w / 2 + r, h / 2); f.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r); f.lineTo(-w / 2, -h / 2 + r); f.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);

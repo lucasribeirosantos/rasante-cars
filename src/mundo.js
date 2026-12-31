@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { TTFLoader } from 'three/addons/loaders/TTFLoader.js';
-import { Font } from 'three/addons/loaders/FontLoader.js';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
@@ -27,15 +26,17 @@ function polir(geo) {
   const c = toCreasedNormals(g, .55); n.array.set(c.attributes.normal.array, lado.start * 3); for (let i = tampa.start; i < tampa.start + tampa.count; i++) n.setXYZ(i, 0, 0, n.getZ(i) > 0 ? 1 : -1); return geo;
 }
 const LOGOS = ['lamborghini', 'bmw', 'porsche', 'chevrolet', 'ford', 'peugeot'], logos = {};
-const texLogo = (n) => (logos[n] ||= Object.assign(new THREE.TextureLoader().load(`/logos/${n}.png`), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
-[...LOGOS, 'rasante'].forEach(texLogo);
+const texLogo = (n) => (logos[n] ||= Object.assign(new THREE.TextureLoader().load(`/logos/${n}.webp`), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
 export async function criarMundo(renderer, leve) {
   const cena = new THREE.Scene(); cena.background = new THREE.Color('#000');
   const pmrem = new THREE.PMREMGenerator(renderer), carregaTex = new THREE.TextureLoader();
   const hdr = async (n) => { const t = await new HDRLoader().loadAsync(`/hdri/${n}.hdr`); const e = pmrem.fromEquirectangular(t).texture; t.dispose(); return e; };
   const tex = async (n) => { const t = await carregaTex.loadAsync(`/tex/${n}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
-  const [envHangar, concreto, madeira, asfalto, ttf] = await Promise.all([hdr('hangar'), tex('concreto'), tex('madeira'), tex('asfalto'), new TTFLoader().loadAsync('/fonts/krona.ttf')]);
-  const fonte = new Font(ttf), texs = { concreto, madeira };
+  const [envHangar, concreto, fonte] = await Promise.all([hdr('hangar'), tex('concreto'), new FontLoader().loadAsync('/fonts/krona.json')]);
+  // o que só aparece mais adiante no scroll espera o primeiro carro ficar pronto
+  const depois = [() => LOGOS.forEach(texLogo)], buscarResto = () => depois.splice(0).forEach((f) => f());
+  const asfalto = new THREE.Texture(); Object.assign(asfalto, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }); depois.push(() => tex('asfalto').then((t) => { asfalto.image = t.image; asfalto.needsUpdate = true; }).catch((e) => console.error(e)));
+  const texs = { concreto };
   cena.environment = envHangar;
   const chave = new THREE.DirectionalLight('#fff', 2.2); chave.position.set(-6, 9, 5); cena.add(chave, chave.target);
   const contra = new THREE.DirectionalLight('#cfe0ff', 0); contra.position.set(3, 5, -8); cena.add(contra, contra.target);
@@ -168,7 +169,7 @@ export async function criarMundo(renderer, leve) {
 }` });
   const curva = new THREE.Mesh(new THREE.CylinderGeometry(34, 34, Hh, 64, 1, true, -1.05, 2.1), bronze); curva.position.set(0, Hh / 2, zP + 9); loja.add(curva);
   for (const s of [1, -1]) for (let i = 0; i < 6; i++) { const a = new THREE.Vector3(s * (1.5 + i * .8), Hh - .28, zP + 1), b = new THREE.Vector3(s * (13 + i * 2.6), Hh - .28, zP + 32), d = b.clone().sub(a), o = caixa(.09, .06, d.length(), 0, 0, 0, matBranco, loja); o.position.copy(a).addScaledVector(d, .5); o.rotation.y = Math.atan2(d.x, d.z); }
-  const fotos = [['garagem', 1], ['estrada', -1], ['servico', 1]]; fotos.forEach(async ([n, s], i) => { const t = await carregaTex.loadAsync(`/fotos/${n}.webp`); t.colorSpace = THREE.SRGBColorSpace; const o = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 5), new THREE.MeshBasicMaterial({ map: t, color: '#b5b5b5' })); const zf = zP + (i === 2 ? 17 : 7); o.position.set(s * (W / 2 - .36), 3.3, zf); o.rotation.y = -s * Math.PI / 2; loja.add(o); });
+  const fotos = [['garagem', 1], ['estrada', -1], ['servico', 1]]; depois.push(() => fotos.forEach(async ([n, s], i) => { const t = await carregaTex.loadAsync(`/fotos/${n}.webp`); t.colorSpace = THREE.SRGBColorSpace; const o = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 5), new THREE.MeshBasicMaterial({ map: t, color: '#b5b5b5' })); const zf = zP + (i === 2 ? 17 : 7); o.position.set(s * (W / 2 - .36), 3.3, zf); o.rotation.y = -s * Math.PI / 2; loja.add(o); }));
   const giratorio = new THREE.Group(); giratorio.position.set(0, 0, Z.centro); loja.add(giratorio);
   const disco = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.6, .16, 96), new THREE.MeshStandardMaterial({ color: '#0b0c0e', roughness: .25, metalness: .6 })); disco.position.y = .08; giratorio.add(disco);
   const aroM = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.2, .5) }); const aro = new THREE.Mesh(new THREE.TorusGeometry(3.3, .025, 8, 128), aroM); aro.rotation.x = Math.PI / 2; aro.position.y = .17; giratorio.add(aro);
@@ -185,5 +186,5 @@ export async function criarMundo(renderer, leve) {
   // no test drive entra o mapa grande; na jornada do scroll fica o cenário curto
   let mapa = null; const montarMapa = () => (mapa ||= criarMapa({ cena, Z, mapaAsfalto: asfalto, concreto }));
   const modoMapa = (on) => { if (on) montarMapa(); if (mapa) mapa.grupo.visible = on; chaoFora.visible = postes.visible = !on; ceu.scale.setScalar(on ? 4.6 : 1); if (!on) ceu.position.set(0, 0, 380); };
-  return { espelho, montarMapa, modoMapa, ceu, get mapa() { return mapa; }, facho, cena, hero, A, B, emenda, escuro, corEmenda, definirAmbiente, luzDe, criarLetras, letrasLogo, letras, definirOrdem, parede, piso, pisoU, pisoTam, tunel, luzTunel, passoTunel, corGuia, fora, loja, giratorio, lugares, arrumarSalao, vagas, chave, contra, env: { envHangar } };
+  return { espelho, buscarResto, montarMapa, modoMapa, ceu, get mapa() { return mapa; }, facho, cena, hero, A, B, emenda, escuro, corEmenda, definirAmbiente, luzDe, criarLetras, letrasLogo, letras, definirOrdem, parede, piso, pisoU, pisoTam, tunel, luzTunel, passoTunel, corGuia, fora, loja, giratorio, lugares, arrumarSalao, vagas, chave, contra, env: { envHangar } };
 }

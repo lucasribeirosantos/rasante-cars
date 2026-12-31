@@ -1,7 +1,7 @@
 {
   "headers": [
     {
-      "source": "/(models|draco|hdri|tex|fonts|fotos|sombras|logos|cabines)/(.*)",
+      "source": "/(models|draco|hdri|tex|fonts|fotos|sombras|logos|cabines|sons)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -11,6 +11,21 @@
     },
     {
       "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(models|draco|hdri|tex|fonts|fotos|sombras|logos|cabines|sons)/(.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
       "headers": [
         {
           "key": "Cache-Control",
