@@ -160,7 +160,7 @@ export class Carro { // com `leve`: a câmera vê a malha completa (camada 1) e 
   constructor(molde, leve = null) {
     this.molde = molde; this.cfg = molde.cfg; this.raiz = new THREE.Group(); this.raiz.userData.carro = this;
     this.chassi = new THREE.Group(); this.raiz.add(this.chassi); this.moveis = {}; this.rodas = {};
-    const malhas = (nome, pai) => [[molde, 1], [leve, 2]].forEach(([md, cam]) => md?.partes[nome]?.forEach(([g, m]) => { const o = new THREE.Mesh(g, m); if (leve) o.layers.set(cam); o.userData.carro = this; if (m.userData.vidro) o.renderOrder = 3; pai.add(o); }));
+    const malhas = (nome, pai) => [[molde, 1], [leve, 2]].forEach(([md, cam]) => md?.partes[nome]?.forEach(([g, m]) => { const o = new THREE.Mesh(g, m); if (leve) { o.layers.set(cam); o.userData.nivel = cam; } o.userData.carro = this; if (m.userData.vidro) o.renderOrder = 3; pai.add(o); }));
     malhas('corpo', this.chassi);
     for (const nome in molde.pivos) { const p = new THREE.Group(); p.position.copy(molde.pivos[nome]); malhas(nome, p); this.chassi.add(p); this.moveis[nome] = { g: p, def: this.cfg.partes[nome], alvo: 0, v: 0 }; }
     for (const q in molde.rodas) { const dir = new THREE.Group(), gir = new THREE.Group(); dir.position.copy(molde.rodas[q].centro); malhas('giro' + q, gir); malhas('fixo' + q, dir); dir.add(gir); this.raiz.add(dir); this.rodas[q] = { dir, gir, raio: molde.rodas[q].raio }; }
@@ -177,6 +177,8 @@ export class Carro { // com `leve`: a câmera vê a malha completa (camada 1) e 
     this.vel = 0; this.ac = 0; this.pitch = 0; this.vp = 0; this.roll = 0; this.vr = 0; this.dirAlvo = null; this.dirAtual = 0; this.farol = 0; this.farolAlvo = 0; this.chaoLuz = 0; this.vibra = 0; this.ant = null; this.yawAnt = 0; this.t = Math.random() * 9;
     this.entreEixos = molde.rodas.FL && molde.rodas.TL ? molde.rodas.FL.centro.z - molde.rodas.TL.centro.z : 2.5;
   }
+  // estacionado ao longe na pista, a câmera também passa a ver só a malha leve
+  distante(sim, noEspelho = true) { if (this.sLonge === sim) return; this.sLonge = sim; this.raiz.traverse((o) => { const n = o.userData.nivel; if (n === 1) o.layers.set(sim ? 31 : 1); else if (n === 2) o.layers.set(sim ? 1 : noEspelho ? 2 : 31); }); }
   abrir(nome, sim) { const m = this.moveis[nome]; if (m) m.alvo = sim ? 1 : 0; }
   reiniciar() { this.ant = null; this.vel = this.ac = 0; }
   /* As rodas giram pela distância percorrida (ângulo = d / raio, sem patinar) e o chassi
